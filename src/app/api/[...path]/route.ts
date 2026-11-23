@@ -57,8 +57,19 @@ async function handler(req:Request,context:{params:Promise<{path:string[]}>}){
  if(resource==='assets'){
  const asset=one<Asset>('SELECT * FROM assets WHERE id=?',id);if(!asset)return fail('이미지를 찾을 수 없습니다.',404);
  if(method==='DELETE'){
- if(asset.role as string==='result'||one("SELECT id FROM jobs WHERE snapshot LIKE ?",'%'+id+'%'))return fail('촬영에 사용된 참조는 삭제할 수 없습니다.',409);
- run('DELETE FROM assets WHERE id=?',id);await unlink(asset.path);return json({ok:true});}
+ // Remove the current registration, but keep snapshot files needed by existing jobs.
+ // This transaction also prevents a new job from registering a reference after deletion.
+ const removal=transaction(()=>{
+  const used=!!one("SELECT jobs.id FROM jobs, json_each(jobs.snapshot, '$.assets') AS ref WHERE json_extract(ref.value, '$.id')=? LIMIT 1",id);
+  const modelReference=['reference','face','body'].includes(asset.role);
+  if(asset.role as string==='result'||(used&&!modelReference))return {blocked:true,retained:false};
+  run('DELETE FROM assets WHERE id=?',id);
+  if(modelReference)run('UPDATE models SET updated_at=CURRENT_TIMESTAMP WHERE id=?',asset.owner_id);
+  return {blocked:false,retained:used};
+ });
+ if(removal.blocked)return fail('촬영에 사용된 상품 사진과 생성 결과는 이 화면에서 삭제할 수 없습니다.',409);
+ if(!removal.retained){try{await unlink(asset.path);}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')console.error('Unregistered image file cleanup failed');}}
+ return json({ok:true,retained_for_jobs:removal.retained});}
  const linked=one<{job_id:string;plan:string}>('SELECT job_id,plan FROM shots WHERE image_id=?',id);const filename=linked?`PRODUCT_${linked.job_id.slice(0,8)}_${JSON.parse(linked.plan).shot_type}_${id.slice(0,8)}`:id;const fmt=new URL(req.url).searchParams.get('format');const bytes=await readFile(asset.path);const data=fmt==='jpg'?await sharp(bytes).jpeg({quality:95}).toBuffer():bytes;
  return new Response(new Uint8Array(data),{headers:{'Content-Type':fmt==='jpg'?'image/jpeg':asset.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...(fmt?{'Content-Disposition':`attachment; filename="${filename}.${fmt==='jpg'?'jpg':'png'}"`}:{})}});
  }
