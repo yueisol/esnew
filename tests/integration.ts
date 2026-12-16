@@ -1,4 +1,4 @@
-import {DatabaseSync} from 'node:sqlite';import {access,unlink} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';import {access,unlink,readFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';import {mkdtemp} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import assert from 'node:assert/strict';import sharp from 'sharp';import JSZip from 'jszip';
 const dir=await mkdtemp(path.join(os.tmpdir(),'esol-test-'));const env={...process.env,DATA_DIR:dir,OPENAI_API_KEY:'mock-only-not-a-key',STUDIO_PASSWORD:'test-password',SESSION_SECRET:'integration-test-secret-not-for-production',PORT:'3100'};
 const web=spawn('node',['node_modules/next/dist/bin/next','start','-p','3100'],{env,stdio:'pipe'});let worker:ReturnType<typeof spawn>|undefined;let cookie='';
@@ -66,6 +66,57 @@ try{
  assert.ok((await json('jobs')).some((r:{id:string})=>r.id===job.id));
  assert.equal((await req('jobs/not-a-job')).status,404);
  assert.equal((await req('jobs/not-a-job/zip')).status,404);
+ // Exercise cancellation through the real web route and a network-free worker.
+ const stopProduct=(await json('products','POST',{name:'중지 테스트'})).id;
+ await upload('cutout',stopProduct);
+ const shoot=(notes:string)=>json('jobs','POST',{...input,product_id:stopProduct,options:{notes},idempotency:crypto.randomUUID()});
+ const stop=(id:string)=>json('jobs/'+id+'/stop','POST');
+ const log=()=>readFile(path.join(dir,'stop.log'),'utf8').catch(()=>'');
+ async function waitForEvent(event:string){
+  for(let i=0;i<120;i++){
+   if((await log()).includes(event+'\n'))return;
+   await new Promise(r=>setTimeout(r,50));
+  }
+  assert.fail('Missing '+event+' in '+await log());
+ }
+ const queued=await shoot('대기');
+ assert.equal((await stop(queued.id)).status,'stopped');
+ worker=spawn('node',['--import','tsx','tests/mock-worker.ts'],{
+  env:{...env,TEST_STOP:'1',GENERATION_CONCURRENCY:'3'},stdio:'pipe'
+ });
+ worker.stderr?.on('data',d=>process.stderr.write(d));
+ const analyzing=await shoot('분석');
+ await waitForEvent('garment_analysis');
+ await stop(analyzing.id);
+ await waitForEvent('aborted garment_analysis');
+ const replacementJob=await shoot('수정된 요청');
+ assert.notEqual(replacementJob.id,analyzing.id);
+ await waitForEvent('quality_review');
+ // Once the first image finishes its slot can refill before review starts.
+ const requests=async()=> (await log()).trim().split('\n').filter(v=>!v.startsWith('aborted'));
+ const stoppedId=replacementJob.id;
+ assert.equal((await stop(stoppedId)).status,'stopped');
+ const atStop=await requests();
+ assert.equal((await stop(stoppedId)).status,'stopped');
+ await waitForEvent('aborted quality_review');
+ await waitForEvent('aborted image');
+ const stopped=await json('jobs/'+stoppedId);
+ assert.equal(stopped.status,'stopped');
+ assert.equal(JSON.parse(stopped.options).notes,'수정된 요청');
+ assert.equal(stopped.shots.length,11);
+ assert.ok(stopped.shots.every((s:{status:string})=>s.status==='stopped'));
+ const finished=stopped.shots.filter((s:{image_id:string|null})=>s.image_id);
+ assert.equal(finished.length,1);
+ assert.equal((await req('assets/'+finished[0].image_id+'?format=png')).status,200);
+ assert.equal(Object.keys((await JSZip.loadAsync(await (await req('jobs/'+stoppedId+'/zip')).arrayBuffer())).files).length,1);
+ assert.equal((await req('shots/'+finished[0].id+'/retry','POST',{})).status,409);
+ for(const action of ['retry','retry-failed'])assert.equal((await req('jobs/'+stoppedId+'/'+action,'POST')).status,409);
+ await new Promise(r=>setTimeout(r,2200));
+ assert.deepEqual(await requests(),atStop,'No new request or 429 retry after stopping');
+ assert.deepEqual(atStop.filter(v=>v!=='image'),['garment_analysis','garment_analysis','quality_review']);
+ assert.ok([3,4].includes(atStop.filter(v=>v==='image').length));
+ worker.kill('SIGTERM');
+ await new Promise(r=>worker!.once('exit',r));
  // Simulate an already planned legacy 10-shot job: retries must not add a new studio cut.
  const thirdStudio=job.shots.filter((s:{plan:string})=>JSON.parse(s.plan).shot_type==='STUDIO')[2];
  store.prepare('DELETE FROM shots WHERE id=?').run(thirdStudio.id);
@@ -75,6 +126,9 @@ try{
  worker=spawn('node',['--import','tsx','tests/mock-worker.ts'],{env,stdio:'pipe'});
  const resumed=await complete(job.id);assert.equal(resumed.shots.length,10);assert.deepEqual(resumed.shots.map((s:{plan:string})=>s.plan),legacyPlans);
  assert.notEqual(resumed.shots[0].image_id,job.shots[0].image_id);
+ for(const id of [queued.id,analyzing.id,stoppedId])assert.equal((await json('jobs/'+id)).status,'stopped');
+ assert.equal((await json('jobs/'+stoppedId)).shots.filter((s:{image_id:string|null})=>s.image_id).length,1);
+ console.log('PASS: durable stop during queue, analysis, concurrent generation, 429 backoff and review, image/ZIP retention and edited reshoot.');
  await access(retainedPath);
  assert.ok(store.prepare('SELECT id FROM products WHERE id=?').get(pid));
  assert.equal((await json('jobs/'+extended.id)).shots.length,11);store.close();

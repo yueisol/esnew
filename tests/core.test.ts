@@ -115,3 +115,20 @@ test('studio roles stay front/chic direct gaze, profile and editorial across moo
   }
  }
 });
+
+test('generation and review share distance-aware focus for each kind of shot',()=>{
+ const expected:Record<string,RegExp>={
+  LIFESTYLE:/midground textures soften gradually/,
+  MIRROR:/virtual distance of the reflected outfit/,
+  STUDIO:/full visible garment crisp/,
+  DETAIL:/Resolve weave, stitch edges and seam construction/
+ };
+ const plans=planShots(analysis,optionsSchema.parse({}));
+ for(const plan of plans){
+  for(const text of [prompt({profile:'model',prompt:'identity'},analysis,plan,[]),reviewInstruction(plan)]){
+   assert.match(text,expected[plan.shot_type]);
+   assert.match(text,/Equal distances have equal sharpness/);
+   assert.match(text,/cutout edges/);
+  }
+ }
+});

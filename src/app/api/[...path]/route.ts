@@ -10,6 +10,7 @@ import {z} from 'zod';
 import {all,one,run,transaction,root} from '@/lib/db';
 import {configured,authorized,equal,token} from '@/lib/auth';
 import {roles,optionsSchema,profile,identity,type Asset} from '@/lib/schema';
+import {stopJob} from '@/lib/job-control';
 import {imageModel} from '@/lib/openai';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 sharp.cache(false);sharp.concurrency(1);
@@ -75,6 +76,9 @@ async function handler(req:Request,context:{params:Promise<{path:string[]}>}){
  }
  if(resource==='jobs'){
  if(id&&!one('SELECT id FROM jobs WHERE id=?',id))return fail('작업을 찾을 수 없습니다.',404);
+ if(id&&action==='stop'&&method==='POST')return json(stopJob(id));
+ if(id&&method!=='GET'&&one("SELECT 1 FROM jobs WHERE id=? AND status='stopped'",id))
+  return fail('중지된 촬영입니다. 요청사항을 수정해 새로 촬영해 주세요.',409);
  if(method==='GET'&&action==='zip'){
  const shots=all<{image_id:string;plan:string}>("SELECT image_id,plan FROM shots WHERE job_id=? AND image_id IS NOT NULL",id);if(!shots.length)return fail('다운로드 가능한 이미지가 없습니다.');
  const zip=new JSZip();const counts:Record<string,number>={};const fmt=new URL(req.url).searchParams.get('format')==='png'?'png':'jpg';
@@ -84,7 +88,7 @@ async function handler(req:Request,context:{params:Promise<{path:string[]}>}){
  if(method==='GET'){if(!id)return json(all("SELECT jobs.id,jobs.status,jobs.created_at,products.name AS product_name,(SELECT image_id FROM shots WHERE job_id=jobs.id AND image_id IS NOT NULL ORDER BY rowid LIMIT 1) AS thumbnail_id FROM jobs JOIN products ON products.id=jobs.product_id ORDER BY jobs.created_at DESC"));const j=one('SELECT id,product_id,model_id,options,status,error,created_at FROM jobs WHERE id=?',id);if(!j)return fail('작업을 찾을 수 없습니다.',404);return json({...j,analysis:one('SELECT analysis FROM products WHERE id=?',String(j.product_id))?.analysis,shots:all('SELECT * FROM shots WHERE job_id=? ORDER BY rowid',id)});}
  if(action==='retry-failed'){
   if(!process.env.OPENAI_API_KEY)return fail('서버에 OPENAI_API_KEY를 설정해 주세요.',503);
-  const count=transaction(()=>{const result=run("UPDATE shots SET status='queued',error=NULL WHERE job_id=? AND status='failed'",id);if(Number(result.changes)>0)run("UPDATE jobs SET status='running',error=NULL WHERE id=?",id);return Number(result.changes);});return json({retried:count});
+  const count=transaction(()=>{const result=run("UPDATE shots SET status='queued',error=NULL WHERE job_id=? AND status='failed' AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=shots.job_id AND jobs.status!='stopped')",id);if(Number(result.changes)>0)run("UPDATE jobs SET status='running',error=NULL WHERE id=?",id);return Number(result.changes);});return json({retried:count});
  }
  if(action==='retry'){run("UPDATE jobs SET status='queued',error=NULL WHERE id=? AND status='failed'",id);return json({ok:true});}
  const b=z.object({product_id:z.string(),model_id:z.string(),options:optionsSchema,idempotency:z.string().uuid()}).parse(await req.json());
@@ -100,7 +104,9 @@ async function handler(req:Request,context:{params:Promise<{path:string[]}>}){
  if(['queued','generating','reviewing','review_pending'].includes(shot.status))return fail('이미 처리 중입니다.',409);
  const b=z.object({feedback:z.string().max(2000).default(''),scene:z.string().max(500).optional(),pose:z.string().max(500).optional(),hairstyle:z.string().max(500).optional()}).parse(await req.json());
  const plan=JSON.parse(shot.plan);for(const k of ['scene','pose','hairstyle'] as const)if(b[k])plan[k]=b[k];
- const changed=transaction(()=>{const fresh=one<{status:string}>('SELECT status FROM shots WHERE id=?',id);if(!fresh||['queued','generating','reviewing','review_pending'].includes(fresh.status))return false;run('INSERT INTO history(shot_id,image_id,plan,review) VALUES(?,?,?,?)',id,shot.image_id,shot.plan,shot.review);run("UPDATE shots SET status='queued',plan=?,feedback=?,error=NULL,approved=0,revision=revision+1 WHERE id=?",JSON.stringify(plan),[shot.review||'',b.feedback].join('\n'),id);run("UPDATE jobs SET status='running' WHERE id=?",shot.job_id);return true;});return changed?json({ok:true}):fail('이미 처리 중입니다.',409);
+ const changed=transaction(()=>{
+ if(one("SELECT 1 FROM jobs WHERE id=? AND status='stopped'",shot.job_id))return false;
+ const fresh=one<{status:string}>('SELECT status FROM shots WHERE id=?',id);if(!fresh||['queued','generating','reviewing','review_pending'].includes(fresh.status))return false;run('INSERT INTO history(shot_id,image_id,plan,review) VALUES(?,?,?,?)',id,shot.image_id,shot.plan,shot.review);run("UPDATE shots SET status='queued',plan=?,feedback=?,error=NULL,approved=0,revision=revision+1 WHERE id=?",JSON.stringify(plan),[shot.review||'',b.feedback].join('\n'),id);run("UPDATE jobs SET status='running' WHERE id=?",shot.job_id);return true;});return changed?json({ok:true}):fail('이미 처리 중이거나 중지된 촬영입니다.',409);
  }
  return fail('요청을 찾을 수 없습니다.',404);
  }catch(e){if(e instanceof z.ZodError)return fail('입력값을 확인해 주세요: '+e.issues.map(i=>i.path.join('.')+': '+i.message).join(', '));console.error(e instanceof Error?e.name:'RequestError');return fail('요청을 처리하지 못했습니다. 파일 형식과 입력값을 확인해 주세요.',500);}

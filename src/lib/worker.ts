@@ -1,3 +1,4 @@
+import {withJobControl} from './job-control';
 import sharp from 'sharp';
 import {all,one,run,transaction} from './db';
 import {checkpointResult,finishResult,hasCheckpoint} from './generation-result';
@@ -10,14 +11,14 @@ type Shot={id:string;job_id:string;plan:string;status:string;image_id:string|nul
 // Bound native image buffers on small instances. Reference files remain unchanged.
 sharp.cache(false);sharp.concurrency(1);
 // Restore saved API responses without charging for another generation.
-for(const shot of all<Shot>("SELECT * FROM shots WHERE status='generating'")){
+for(const shot of all<Shot>("SELECT * FROM shots WHERE status='generating' OR (status='stopped' AND started_at IS NOT NULL)")){
  try {
   if(await hasCheckpoint(shot)){
    const job=one<Job>('SELECT * FROM jobs WHERE id=?',shot.job_id)!;
    await finishResult(shot,JSON.parse(job.options));
    console.info(JSON.stringify({event:'image_recovered',shot_id:shot.id}));
-  }else run("UPDATE shots SET status='failed',error=? WHERE id=?",'서버가 재시작되어 요청 결과를 확인할 수 없습니다. 과금 여부를 확인한 뒤 이 컷만 재시도해 주세요.',shot.id);
- }catch(e){run("UPDATE shots SET status='failed',error='저장된 이미지 복구에 실패했습니다. 서버 저장소를 확인해 주세요.' WHERE id=?",shot.id);}
+  }else if(shot.status==='generating')run("UPDATE shots SET status='failed',error=? WHERE id=? AND status='generating'",'서버가 재시작되어 요청 결과를 확인할 수 없습니다. 과금 여부를 확인한 뒤 이 컷만 재시도해 주세요.',shot.id);
+ }catch(e){run("UPDATE shots SET status='failed',error='저장된 이미지 복구에 실패했습니다. 서버 저장소를 확인해 주세요.' WHERE id=? AND status='generating'",shot.id);}
 }
 run("UPDATE shots SET status='review_pending' WHERE status='reviewing' AND image_id IS NOT NULL");
 run("UPDATE jobs SET status='queued' WHERE status IN ('analyzing','planning')");
@@ -27,16 +28,25 @@ const timer=setInterval(beat,5000);beat();
 const memoryTimer=setInterval(()=>console.info(JSON.stringify({event:'worker_memory',rss_mb:Math.round(process.memoryUsage().rss/1048576)})),60000);
 async function prepare(job:Job){try{
  const snap=JSON.parse(job.snapshot) as {assets:Asset[]};
- run("UPDATE jobs SET status='analyzing',error=NULL WHERE id=?",job.id);
+ if(!run("UPDATE jobs SET status='analyzing',error=NULL WHERE id=? AND status='queued'",job.id).changes)return;
  const product=one<{analysis:string|null}>('SELECT analysis FROM products WHERE id=?',job.product_id)!;
- const analysis=product.analysis?JSON.parse(product.analysis):await analyze(snap.assets.filter(a=>['cutout','mannequin','detail'].includes(a.role)));
- run('UPDATE products SET analysis=? WHERE id=?',JSON.stringify(analysis),job.product_id);
- run("UPDATE jobs SET status='planning' WHERE id=?",job.id);
+ const analysis=product.analysis?JSON.parse(product.analysis):await withJobControl(job.id,c=>analyze(snap.assets.filter(a=>['cutout','mannequin','detail'].includes(a.role)),c));
+ const planning=transaction(()=>{
+  if(!run("UPDATE jobs SET status='planning' WHERE id=? AND status='analyzing'",job.id).changes)return false;
+  run('UPDATE products SET analysis=? WHERE id=?',JSON.stringify(analysis),job.product_id);
+  return true;
+ });
+ if(!planning)return;
+
  const recent=all<{plan:string}>("SELECT shots.plan FROM shots JOIN jobs ON jobs.id=shots.job_id WHERE jobs.model_id=? AND jobs.id<>? ORDER BY jobs.created_at DESC,jobs.rowid DESC,shots.rowid ASC LIMIT 110",job.model_id,job.id).flatMap(row=>{try{const p=JSON.parse(row.plan);return p&&typeof p==='object'?[p as Plan]:[];}catch{return [];}});
  const options=optionsSchema.parse(JSON.parse(job.options));
  const plans=planShots(analysis,options,{seed:job.id,recent});
- transaction(()=>{for(const plan of plans)run('INSERT INTO shots(id,job_id,plan) VALUES(?,?,?)',plan.shot_id,job.id,JSON.stringify(plan));run("UPDATE jobs SET status='running',options=? WHERE id=?",JSON.stringify(options),job.id);});
- }catch(e){run("UPDATE jobs SET status='failed',error=? WHERE id=?",message(e),job.id);}}
+ transaction(()=>{
+  if(!one("SELECT 1 FROM jobs WHERE id=? AND status='planning'",job.id))return;
+  for(const plan of plans)run('INSERT INTO shots(id,job_id,plan) VALUES(?,?,?)',plan.shot_id,job.id,JSON.stringify(plan));
+  run("UPDATE jobs SET status='running',options=? WHERE id=?",JSON.stringify(options),job.id);
+ });
+ }catch(e){run("UPDATE jobs SET status='failed',error=? WHERE id=? AND status IN ('queued','analyzing','planning')",message(e),job.id);}}
 function message(e:unknown){return e instanceof Error?e.message.slice(0,500):'작업 오류';}
 async function work(shot:Shot){
  try{
@@ -45,25 +55,28 @@ async function work(shot:Shot){
   const snapshot=JSON.parse(job.snapshot) as {model:{profile:string;prompt:string};assets:Asset[]};
   const analysis=JSON.parse(one<{analysis:string}>('SELECT analysis FROM products WHERE id=?',job.product_id)!.analysis) as Analysis;
   const plan=JSON.parse(shot.plan) as Plan;const options=JSON.parse(job.options) as Options;const refs=references(snapshot.assets);
-  if(!await hasCheckpoint(shot))await checkpointResult(shot,await edit(prompt(snapshot.model,analysis,plan,refs,shot.feedback),refs,options.ratio==='1:1'));
+  if(!await hasCheckpoint(shot))await checkpointResult(shot,await withJobControl(job.id,c=>edit(prompt(snapshot.model,analysis,plan,refs,shot.feedback),refs,options.ratio==='1:1',c)));
   await finishResult(shot,options);
   console.info(JSON.stringify({event:'image_saved',shot_id:shot.id,rss_mb:Math.round(process.memoryUsage().rss/1048576)}));
  }catch(e){
+  if(!one("SELECT 1 FROM shots WHERE id=? AND status='generating'",shot.id))return;
   const error=e instanceof Error&&['TimeoutError','AbortError'].includes(e.name)?'이미지 요청 시간이 초과되었습니다. 나머지 컷은 계속 진행합니다. 이 컷은 과금 여부를 확인한 뒤 재시도해 주세요.':message(e);
-  console.error(JSON.stringify({event:'generation_failed',shot_id:shot.id,error}));run("UPDATE shots SET status='failed',error=? WHERE id=?",error,shot.id);
+  console.error(JSON.stringify({event:'generation_failed',shot_id:shot.id,error}));run("UPDATE shots SET status='failed',error=? WHERE id=? AND status='generating'",error,shot.id);
  }
 }
 async function review(shot:Shot){
- run("UPDATE shots SET status='reviewing' WHERE id=?",shot.id);
+ if(!run("UPDATE shots SET status='reviewing' WHERE id=? AND status='review_pending'",shot.id).changes)return;
  try{
  const job=one<Job>('SELECT * FROM jobs WHERE id=?',shot.job_id)!;
  const snapshot=JSON.parse(job.snapshot) as {assets:Asset[]};
  const refs=references(snapshot.assets);
  const generated=one<Asset>('SELECT * FROM assets WHERE id=?',shot.image_id!)!;
  const prior=all<Asset>("SELECT assets.* FROM shots JOIN assets ON assets.id=shots.image_id WHERE shots.job_id=? AND shots.id<>? AND shots.status='done' LIMIT 2",job.id,shot.id);
- const result=await vision(reviewInstruction(JSON.parse(shot.plan) as Plan),[...refs.slice(0,8),...prior,generated],reviewSchema,'quality_review');
- run("UPDATE shots SET status='done',review=?,error=NULL WHERE id=?",JSON.stringify(result),shot.id);
- }catch(e){console.error(JSON.stringify({event:'review_failed',shot_id:shot.id,error:message(e)}));run("UPDATE shots SET status='done',review=?,error=NULL WHERE id=?",JSON.stringify({passed:false,issues:['자동 검수 실패: '+message(e)+' 직접 검수해 주세요.']}),shot.id);}
+ const result=await withJobControl(job.id,c=>vision(reviewInstruction(JSON.parse(shot.plan) as Plan),[...refs.slice(0,8),...prior,generated],reviewSchema,'quality_review',c));
+ run("UPDATE shots SET status='done',review=?,error=NULL WHERE id=? AND status='reviewing'",JSON.stringify(result),shot.id);
+ }catch(e){
+ if(!one("SELECT 1 FROM shots WHERE id=? AND status='reviewing'",shot.id))return;
+ console.error(JSON.stringify({event:'review_failed',shot_id:shot.id,error:message(e)}));run("UPDATE shots SET status='done',review=?,error=NULL WHERE id=? AND status='reviewing'",JSON.stringify({passed:false,issues:['자동 검수 실패: '+message(e)+' 직접 검수해 주세요.']}),shot.id);}
 }
 // Review has its own single slot. Slow review cannot hold generation slots.
 async function reviews(){while(!stopping){const shot=one<Shot>("SELECT shots.* FROM shots JOIN jobs ON jobs.id=shots.job_id WHERE shots.status='review_pending' AND jobs.status='running' ORDER BY shots.rowid LIMIT 1");if(shot)await review(shot);else await new Promise(r=>setTimeout(r,300));}}

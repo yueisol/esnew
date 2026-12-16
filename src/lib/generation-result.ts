@@ -21,7 +21,7 @@ export async function finishResult(s:ResultShot,options:Options){
   const current=one<{revision:number}>('SELECT revision FROM shots WHERE id=?',s.id);
   if(!current||current.revision!==s.revision)throw new Error('촬영 버전이 변경되었습니다.');
   run('INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?,?)',id,s.job_id,'result','result.png',dest,'image/png');
-  run("UPDATE shots SET image_id=?,status='review_pending',approved=0,error=NULL WHERE id=?",id,s.id);
+  run("UPDATE shots SET image_id=?,status=CASE WHEN status='stopped' THEN 'stopped' ELSE 'review_pending' END,review=NULL,approved=0,error=NULL WHERE id=?",id,s.id);
  });
  await unlink(checkpoint(s)).catch(()=>{});
 }

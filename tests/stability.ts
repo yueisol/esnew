@@ -14,6 +14,10 @@ for(const [i,id] of ['saved','uncertain','slow','fast','invalid','last'].entries
  run('INSERT INTO shots(id,job_id,plan,status) VALUES(?,?,?,?)',id,'j',id==='invalid'?'{':JSON.stringify(p),i<2?'generating':'queued');
 }
 await checkpointResult({id:'saved',job_id:'j',revision:0},await sharp({create:{width:128,height:192,channels:3,background:'#ddd'}}).png().toBuffer());
+// A stop can race with local finishing after an API response has been saved.
+run("INSERT INTO jobs(id,product_id,model_id,options,status,idempotency,snapshot) VALUES('halt','p','yoo-isol',?,'stopped','halt','{}')",JSON.stringify(options));
+run("INSERT INTO shots(id,job_id,plan,status,started_at) VALUES('late','halt',?,'stopped',?)",JSON.stringify(plans[0]),Date.now());
+await checkpointResult({id:'late',job_id:'halt',revision:0},await sharp({create:{width:128,height:192,channels:3,background:'#eee'}}).png().toBuffer());
 const worker=spawn('node',['--import','tsx','tests/mock-worker.ts'],{env:{...process.env,OPENAI_API_KEY:'test-only',TEST_STABILITY:'1',GENERATION_CONCURRENCY:'2',IMAGE_REQUEST_TIMEOUT_MS:'3000'},stdio:'pipe'});
 let stderr='';worker.stderr?.on('data',d=>{stderr+=d;});
 try{
@@ -25,6 +29,8 @@ try{
   if(one<{status:string}>("SELECT status FROM jobs WHERE id='j'")?.status==='partial')break;
   await new Promise(r=>setTimeout(r,100));
  }
+ assert.ok(one("SELECT 1 FROM shots WHERE id='late' AND status='stopped' AND image_id IS NOT NULL"));
+ assert.ok(one("SELECT 1 FROM jobs WHERE id='halt' AND status='stopped'"));
  assert.ok(refilled,'Free slot must continue past invalid metadata while slow request remains active');
  const shots=all<{id:string;status:string;image_id:string|null;error:string|null}>('SELECT * FROM shots');
  for(const id of ['saved','fast','last'])assert.equal(shots.find(s=>s.id===id)?.status,'done',stderr);

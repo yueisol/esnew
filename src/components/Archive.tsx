@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {Camera,ArrowUpRight,Download} from 'lucide-react';
 type RecordItem={id:string;status:string;created_at:string;product_name:string;thumbnail_id:string|null};
-const statusNames:Record<string,string>={queued:'촬영 대기',analyzing:'상품 분석 중',planning:'촬영 기획 중',running:'촬영 중',done:'완료',partial:'일부 재시도 필요',failed:'확인 필요'};
+const statusNames:Record<string,string>={stopped:'생성 중지됨',queued:'촬영 대기',analyzing:'상품 분석 중',planning:'촬영 기획 중',running:'촬영 중',done:'완료',partial:'일부 재시도 필요',failed:'확인 필요'};
 
 export default function Archive(){
  const [items,setItems]=useState<RecordItem[]>([]);const [error,setError]=useState('');const [loading,setLoading]=useState(true);
