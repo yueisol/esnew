@@ -59,7 +59,7 @@ test('new shoots avoid the previous pose in each slot and balance recent selecti
    // First four shoots use different action variants, not only different backgrounds or shot IDs.
    if(n<4)assert.equal(choices.size,n+1);
   }
-  previous=plans;recent=[...plans,...recent].slice(0,110);
+  previous=plans;recent=[...plans,...recent].slice(0,220);
  }
  assert.ok([...seen.values()].every(s=>s.size>=4));
 });
@@ -111,7 +111,7 @@ test('studio roles stay front/chic direct gaze, profile and editorial across moo
    assert.ok(plans.every(p=>p.hairstyle==='웨이브'));
    assert.match(prompt({profile:'model',prompt:'same face'},analysis,front,[]),/MANDATORY STUDIO ROLE 1\/3/);
    assert.match(reviewInstruction(front),/off-camera gaze or smile instead of the chic direct-gaze studio front/);
-   recent=[...plans,...recent].slice(0,110);
+   recent=[...plans,...recent].slice(0,220);
   }
  }
 });
@@ -270,17 +270,17 @@ function lookbookSeries(fields:Partial<typeof analysis>,count:number){
  let recent:ReturnType<typeof planShots>=[];
  return Array.from({length:count},(_,n)=>{
   const plans=planShots(item,options,{seed:'look-'+n,recent});
-  recent=[...plans,...recent].slice(0,110);
+  recent=[...plans,...recent].slice(0,220);
   assert.ok(plans.slice(0,6).every(p=>p.scene.startsWith('성수')&&p.hairstyle==='웨이브'));
   return plans;
  });
 }
 
-test('seated cafe and knit poses have support, compatible gaze, height and unobstructed hems',()=>{
- const sweat=lookbookSeries({subcategory:'코튼 맨투맨'},5).map(p=>p[1]);
- const knit=lookbookSeries({subcategory:'헤어리 라운드 니트'},5).map(p=>p[1]);
- assert.ok(sweat.every(p=>/카페 매장 안.*커피 머신/.test(p.scene)));
- assert.ok(knit.every(p=>/리빙 매장 안.*큰 창/.test(p.scene)&&/side light/.test(p.framing)));
+test('seated sweatshirt and knit poses have support, compatible gaze, height and unobstructed hems',()=>{
+ const sweat=lookbookSeries({subcategory:'코튼 맨투맨'},9).map(p=>p[1]);
+ const knit=lookbookSeries({subcategory:'헤어리 라운드 니트'},9).map(p=>p[1]);
+ assert.ok(sweat.every(p=>/sleeve volume/.test(p.framing)));
+ assert.ok(knit.every(p=>/side light/.test(p.framing)));
  assert.ok(sweat.some(p=>p.pose.includes('곡목 의자')&&p.scene.includes('곡목 의자')&&p.expression.includes('손끝')));
  assert.ok(knit.some(p=>p.pose.includes('창턱')&&p.scene.includes('원목 창턱')&&p.expression.includes('창밖')));
  for(const p of [...sweat,...knit]){
@@ -293,22 +293,22 @@ test('seated cafe and knit poses have support, compatible gaze, height and unobs
 });
 
 test('shearling motions correspond to the entryway and stay out of other garment plans',()=>{
- const coats=lookbookSeries({category:'OUTER',subcategory:'시어링 무스탕'},4).map(p=>p[1]);
- assert.ok(coats.every(p=>p.scene.includes('베이커리 매장 안')&&!/앉/.test(p.pose)));
+ const coats=lookbookSeries({category:'OUTER',subcategory:'시어링 무스탕'},8).map(p=>p[1]);
+ assert.ok(coats.every(p=>/collar thickness/.test(p.framing)&&!/앉/.test(p.pose)));
  assert.ok(coats.some(p=>p.pose.includes('세로 손잡이')&&p.scene.includes('세로 나무 손잡이')&&p.expression.includes('문밖')));
  const shirts=lookbookSeries({subcategory:'셔츠'},12);
  assert.ok(shirts.flat().every(p=>!/칼라|바짓단|맨투맨/.test(p.pose)));
 });
 
 test('wide-leg series rotates straight, oblique and profile views without contradicting the crop',()=>{
- const series=lookbookSeries({category:'BOTTOM',subcategory:'와이드 데님 팬츠',garment_length:'발등'},4);
+ const series=lookbookSeries({category:'BOTTOM',subcategory:'와이드 데님 팬츠',garment_length:'발등'},8);
  const angles=new Set<string>();
  for(const plans of series){
   const [first,middle,rear,mirror,oblique]=plans;
   for(const street of [first,rear])assert.match(street.camera_angle,/waist level/);
-  assert.match(middle.scene,/주방 가구/);
-  assert.match(mirror.scene,/흰 침구/);
-  assert.ok(oblique.scene.startsWith(mirror.scene));
+  assert.match(middle.framing,/space below the shoes/);
+  assert.match(mirror.scene,/전신거울/);
+  assert.notEqual(oblique.location_id,mirror.location_id);
   assert.match(middle.framing,/above the waistband.*both shoes.*neutral pelvis.*without changing the body/);
   assert.match(mirror.product_focus,/softly rounded hip line/);
   assert.match(middle.camera_angle,/40–45mm.*upper thigh level/);
@@ -323,4 +323,35 @@ test('wide-leg series rotates straight, oblique and profile views without contra
   assert.match(reviewInstruction(middle),/face must be outside/);
  }
  assert.equal(angles.size,3);
+});
+
+test('fresh shoots vary location, distance and placement independently of garment and district',()=>{
+ const items:Partial<typeof analysis>[]=[
+  {subcategory:'맨투맨'},{subcategory:'니트'},{category:'OUTER',subcategory:'무스탕'},
+  {category:'BOTTOM',subcategory:'와이드 데님 팬츠'},{category:'BOTTOM',subcategory:'스커트'},
+  {category:'DRESS',subcategory:'원피스'},{category:'SET'},{category:'OTHER'},
+ ];
+ for(const fields of items){
+  const series=lookbookSeries(fields,24);
+  const shops=series.slice(0,10).map(plans=>plans[1].scene.split(' · ')[0]);
+  assert.equal(new Set(shops).size,10);
+  const locations=series.map(plans=>plans.slice(0,6));
+  for(const [n,current] of locations.entries()){
+   const previous=locations[n-1]??[];
+   assert.equal(new Set(current.map(p=>p.location_id)).size,6);
+   for(const [i,p] of current.entries()){
+    assert.ok(p.location_id&&p.layout);
+    assert.ok(!previous.some(old=>old.location_id===p.location_id));
+    assert.notEqual(p.layout.distance,previous[i]?.layout?.distance);
+    assert.notEqual(p.layout.placement,previous[i]?.layout?.placement);
+    assert.notEqual(p.framing,previous[i]?.framing);
+    assert.notEqual(p.pose,previous[i]?.pose);
+    assert.match(p.generation_prompt,/Improvise small lived-in details/);
+    if(i===0||i===2)assert.match(p.framing,/Aim for (52|58|64)%/);
+   }
+  }
+  const middle=locations.map(plans=>plans[1]);
+  assert.ok(new Set(middle.map(p=>p.pose)).size>=4);
+  assert.ok(middle.some(p=>p.pose===middle[0].pose&&p.location_id!==middle[0].location_id));
+ }
 });

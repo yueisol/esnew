@@ -1,5 +1,5 @@
 import {garmentKind} from './garment-direction';
-import {createHash} from 'node:crypto';
+import {pick,rotate} from './selection';
 import type {Analysis,Options,Plan} from './schema';
 type Variant={
  pose:string;
@@ -152,8 +152,45 @@ const variants:Record<string,Variant[]>={
   {pose:'착용 모델이 몸을 이완하고 손은 촬영 부위 밖으로 두어 원단 조직만 또렷하게 드러내기'},
  ],
 };
-function rank(seed:string,key:string){return createHash('sha256').update(seed+'|'+key).digest().readUInt32BE(0);}
-function pick<T>(items:T[],seed:string,key:string){return items[rank(seed,key)%items.length];}
+const placements={
+ left:'Place the model slightly left of centre with usable scene space on the right.',
+ right:'Place the model slightly right of centre with usable scene space on the left.',
+ center:'Use a balanced central placement with breathing room on both sides.',
+};
+
+function locationLayout(plan:Plan,index:number,seed:string,recent:Plan[]){
+ const role=plan.shot_type+'_'+index;
+ const prior=recent.flatMap(p=>p.layout&&p.variation_id?.startsWith(role)?[p.layout]:[]);
+ const placement=rotate(['left','right','center'],prior.map(l=>l.placement),seed,role+'placement');
+ const distance=rotate(['close','middle','open'],prior.map(l=>l.distance),seed,role+'distance');
+ const scale={
+  close:{wide:64,margin:10},
+  middle:{wide:58,margin:12},
+  open:{wide:52,margin:15},
+ }[distance];
+ const spacing=plan.shot_type==='LIFESTYLE'&&!plan.lifestyle_product
+  ? `Aim for ${scale.wide}% of the frame height from head to shoes.`
+  :plan.lifestyle_product==='BOTTOM'
+  ? `Adjust distance for about ${scale.margin}% space below the shoes for long garments or below the hem for short ones. Keep the top crop just above the waistband.`
+  : `Aim for about ${scale.margin}% headroom. Adjust distance within the required crop. Do not reveal excluded body regions.`;
+ return {layout:{placement,distance},framing:placements[placement]+' '+spacing};
+}
+
+// Shared actions can be used with many cuts and fabrics. Each specific
+// garment still supplies its own fit, framing, detail and coverage rules.
+const upperActions:Variant[]=[
+ {pose:'진열장 쪽으로 걷다 잠시 멈춰 몸통과 가까운 팔 사이에 여백을 두고 먼 쪽 손만 가볍게 들기',setting:'옆으로 이어지는 진열장과 열린 통로',expression:'진열장 끝을 보는 호기심 어린 시선'},
+ {pose:'옆에 놓인 의자를 살짝 당긴 순간 한 손은 등받이 위에 두고 다른 어깨는 편하게 내리기',setting:'몸통 바깥에 놓인 낮은 등받이 의자'},
+ {pose:'사선으로 서서 한 손으로 몸 옆의 커튼 끝을 조금 젖히고 반대팔은 옷에서 살짝 떼기',setting:'창 옆의 얇은 면 커튼과 바닥에 길게 번지는 빛',expression:'창 너머를 보는 차분한 표정'},
+ {pose:'옆 벽의 작은 액자를 보다 한 걸음 물러나 양팔의 힘을 풀고 어깨를 열기',setting:'옆 벽의 눈높이에 걸린 작은 액자',expression:'고개를 살짝 기울이고 액자 쪽으로 시선 두기'},
+];
+const lowerActions:Variant[]=[
+ {pose:'진열대 끝을 돌아 나오며 앞발은 통로 방향으로 내딛고 뒤쪽 무릎만 살짝 이완하기',setting:'몸 바깥에 낮은 진열대가 있는 넓은 통로'},
+ {pose:'발을 나란히 두고 뒤꿈치 하나만 들어 양쪽 밑단의 움직임 차이를 드러내기'},
+ {pose:'낮은 문턱을 지나 바닥에 발을 내려놓는 순간, 손은 허리선 바깥에 두고 두 발 사이에 간격 남기기',setting:'바닥 소재가 바뀌는 낮은 실내 문턱'},
+ {pose:'한 발을 옆으로 옮기고 체중을 옮기기 직전 골반을 수평으로 둔 채 밑단에 남는 자연스러운 주름 보여주기'},
+];
+
 export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string,recent:Plan[]):Plan{
  const lower=plan.lifestyle_product==='BOTTOM';
  const kind=garmentKind(a);
@@ -163,14 +200,25 @@ export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string
  };
  const group=middleSlots[kind]||(lower?'BOTTOM':'');
  const slot=plan.lifestyle_product&&group?`LIFESTYLE_1_${group}`:`${plan.shot_type}_${index}`;
- const choices=variants[slot].map((v,n)=>({...v,id:`${slot}:${n}`}))
+ const shared=lower?lowerActions:plan.lifestyle_product&&['TOP','OUTER'].includes(a.category)?upperActions:[];
+ const choices=[
+  ...variants[slot].map((v,n)=>({...v,id:`${slot}:${n}`})),
+  ...shared.map((v,n)=>({...v,id:`${slot}:shared-${n}`})),
+ ]
   .filter(v=>!v.forKind||v.forKind===kind)
   .filter(v=>!v.crossed||a.category!=='BOTTOM')
   .filter(v=>!v.seated||(!['BOTTOM','DRESS'].includes(a.category)&&(!plan.lifestyle_product||a.category==='TOP')));
- const previous=recent.find(p=>typeof p.variation_id==='string'&&p.variation_id.startsWith(slot+':'))?.variation_id;
- const eligible=choices.filter(v=>v.id!==previous);
- const frequency=(id:string)=>recent.filter(p=>p.variation_id===id).length;
- const selected=eligible.sort((a,b)=>frequency(a.id)-frequency(b.id)||rank(seed,a.id)-rank(seed,b.id))[0];
+ const paired:string[]=[];
+ const history=recent.flatMap(p=>{
+  // Carry shared gestures across product categories as well.
+  const match=shared.length&&p.lifestyle_product?choices.find(v=>v.pose===p.pose):undefined;
+  const id=match?.id??p.variation_id;
+  if(!id)return [];
+  if(plan.location_id&&p.location_id===plan.location_id)paired.push(id);
+  return [id];
+ });
+ const id=rotate(choices.map(v=>v.id),history,seed,'',paired);
+ const selected=choices.find(v=>v.id===id)!;
  const detail=plan.shot_type==='DETAIL';
  const studioFront=plan.shot_type==='STUDIO'&&index===0;
  const productHeight=lower?'upper thigh level, aimed horizontally at the garment'
@@ -181,11 +229,15 @@ export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string
   :studioFront?'eye level'
   :plan.shot_type==='MIRROR'?'face level beside the face'
   :pick(['eye level','upper-chest level with a level horizon','slightly below eye level, with parallel vertical lines'],seed,slot+'height'));
- const placement=studioFront?'Use a balanced central placement with breathing room on both sides.':pick(detail?['Center the selected seam or structure in the close crop.','Place the selected seam diagonally across the close crop; keep all texture in focus.']:['Place the model slightly left of centre with usable scene space on the right.','Place the model slightly right of centre with usable scene space on the left.','Use a balanced central placement with breathing room on both sides.'],seed,slot+'placement');
+ const location=plan.shot_type==='LIFESTYLE'||plan.shot_type==='MIRROR'
+  ?locationLayout(plan,index,seed,recent):undefined;
+ const placement=location?.framing??(studioFront?placements.center:pick(detail?
+  ['Center the selected seam or structure in the close crop.','Place the selected seam diagonally across the close crop; keep all texture in focus.']
+  :Object.values(placements),seed,slot+'placement'));
  const direction=pick(['left','right'],seed,slot+'side');
  const view=selected.view==='profile'?'True 90-degree side profile, hips and legs in profile'
   :selected.view==='front'?'Straight front view, hips square to camera'
-  :'Front three-quarter view, body rotated 45–60 degrees from camera';
+  :`Front three-quarter view, body rotated 45–60 degrees from camera, aiming for ${pick([45,52,60],seed,slot+'turn')} degrees`;
  let camera=plan.lifestyle_product?`${view}. ${plan.camera_angle}`:plan.camera_angle;
  if(!detail){
   camera+=` Camera height: ${height}. Keep the specified body rotation; no extreme high/low angle or wide-angle distortion.`;
@@ -195,75 +247,9 @@ export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string
   if(selected.seated&&plan.lifestyle_product)camera+=' Keep the foreground clear of furniture. Allow natural folds above the lap without hiding the hem.';
  }
  const pose=selected.pose+(studioFront?' 얼굴·어깨·골반은 정면, 카메라 렌즈를 시크하게 응시하기.':'')+(plan.shot_type==='MIRROR'?` 스마트폰은 얼굴 옆에 들고 상품을 가리지 않기.${index<2?' 얼굴 전체 노출.':''}`:'');
- return {...plan,variation_id:selected.id,pose,scene:plan.scene+(selected.setting?` · ${selected.setting}`:''),camera_angle:camera,framing:plan.framing+' '+placement,
+ return {...plan,...(location?{layout:location.layout}:{}),variation_id:selected.id,pose,scene:plan.scene+(selected.setting?` · ${selected.setting}`:''),camera_angle:camera,framing:plan.framing+' '+placement,
   expression:lower?'얼굴은 프레임 밖으로 제외':studioFront||plan.expression.includes('얼굴 노출 불필요')?plan.expression:selected.expression??pick(['은은한 미소, 턱과 눈에 힘을 빼기','입술을 편안히 둔 차분한 표정','시선을 카메라 살짝 옆에 둔 자연스러운 표정','미소가 막 사라지는 순간의 편안한 표정'],seed,slot+'expression'),
   hairstyle:o.hair==='자동 추천'?pick(['귀 뒤로 넘긴 긴 생머리','로우 포니테일','하프업','느슨하게 묶은 머리'],seed,slot+'hair'):o.hair,
-  generation_prompt:plan.generation_prompt+' Follow this specific physical action and composition. Use a centered straight standing portrait only when explicitly required by the shot plan. Do not copy the pose or camera crop from the identity reference images. Keep hands and props clear of the garment, preserve fit and all mandatory coverage. For detail crops, apply only actions relevant to the product region; do not bring excluded face or body parts into view.',
- };
-}
-
-const districts=[
- {
-  name:'홍대',match:/홍대|홍익대|hongdae/i,
-  street:'홍대 걷고싶은거리 옆 상권, 폭이 다른 저층 상가와 반지하 음반점 입구, 보도블록을 따라 드문드문 오가는 쇼핑객',
-  shop:'홍대 독립 음반 매장 안쪽, 낮은 원목 레코드 진열대와 길가 통창, 사용감 있는 청음 헤드폰',
-  reverse:'홍대 로드숍 골목, 접힌 천막과 손때 묻은 금속 출입문, 맞은편 편집숍 유리에 비치는 행인',
-  mirror:'홍대 빈티지 의류 매장 피팅 공간, 주름진 캔버스 커튼과 높낮이가 다른 행거, 작은 금속 옷걸이 고리',
- },
- {
-  name:'성수',match:/성수|seongsu/i,
-  street:'성수 연무장길 상권, 붉은 벽돌 공장을 개조한 편집숍과 남아 있는 철제 셔터, 건너편 카페 앞 손님 몇 명',
-  shop:'성수 공장 개조 로스터리 안, 철제 창틀로 들어오는 빛과 오래된 콘크리트 바닥, 바 뒤로 쌓은 잔과 커피 머신',
-  reverse:'성수 수제화 거리의 낮은 공방과 유리 쇼윈도, 보수한 아스팔트와 얕은 배수로를 따라 이어지는 보행 동선',
-  mirror:'성수 디자이너 편집숍 안쪽, 노출 기둥 옆의 철제 프레임 거울과 간격이 고르지 않은 금속 옷걸이, 낮은 신발 진열대',
- },
- {
-  name:'종로',match:/종로|익선동|서촌|jongno/i,
-  street:'종로 익선동 상가 골목, 낮은 한옥 처마 아래 작은 유리 점포와 낡은 돌 문턱, 안쪽으로 지나가는 손님들',
-  shop:'종로 서촌 독립 서점 안, 창가의 낮은 책 매대와 색이 바랜 나무 선반, 한쪽에 가지런히 쌓인 포장지',
-  reverse:'종로 인사동 골목 어귀, 세월이 묻은 석재 포장과 작은 공예점, 멀리 현대식 상가가 보이는 오후의 보행로',
-  mirror:'종로 서촌의 작은 한옥 의류 매장, 짙은 나무 기둥 사이 전신거울과 면 커튼, 창호 너머 마당의 확산광',
- },
-];
-
-export function seoulScenes(seed:string,notes:string,recent:Plan[],a:Analysis){
- const requested=districts.filter(d=>d.match.test(notes));
- const previous=recent.find(p=>p.shot_type==='LIFESTYLE')?.scene;
- const pool=requested.length?requested:districts;
- const start=pick(pool.filter(d=>pool.length===1||!previous?.startsWith(d.name)),seed,'district');
- const at=(i:number)=>pool[(pool.indexOf(start)+i)%pool.length];
- const streetLight=pick([
-  '외벽의 그늘과 길 맞은편에서 돌아오는 부드러운 반사광',
-  '흐린 날의 열린 그늘과 멀리 낮아지는 건물 대비',
-  '오후 측광에 드러나는 보도 이음새와 건물 그림자',
- ],seed,'street-light');
- const shopDepth=pick([
-  '유리문 너머 거리 반사와 안쪽 선반의 따뜻한 조명이 겹쳐 보임',
-  '측면 창의 확산광과 손때 묻은 문틀, 깊이가 다른 진열물',
-  '문 옆의 여백 뒤로 실제 동선이 이어지며 바닥에는 희미한 반사광',
- ],seed,'shop-depth');
- // Keep the merchandise, fixtures and light in the same physical space as the action.
- const kind=garmentKind(a);
- const district=at(1).name;
- const interiors:Partial<Record<typeof kind,string>>={
-  sweatshirt:'카페 매장 안, 옅은 민트색 창틀의 자연광과 나뭇결이 닳은 마루, 뒤편 선반의 잔과 커피 머신',
-  shearling:'베이커리 매장 안 출입구, 바깥의 부드러운 빛과 안쪽 진열장 조명, 뒤편 나무 선반에 쌓인 접시',
-  knit:'리빙 매장 안, 큰 창과 짙은 원목 가구, 멀리 낮은 선반의 도자기와 작은 액자',
-  wide:'주거 공간처럼 꾸민 리빙 매장 안, 흰 벽과 나무 바닥의 경계, 뒤로 물러난 주방 가구와 옆 창의 부드러운 빛',
- };
- const knit=['knit','round','vneck'].includes(kind);
- const interior=interiors[knit?'knit':kind];
- const shop=(interior?district+' '+interior:at(1).shop)+' · '+shopDepth;
- const mirror=[0,1,2].map(i=>at(i).mirror);
- if(kind==='wide'||knit){
-  const room=kind==='wide'
-   ? '흰 침구가 살짝 구겨진 침대와 밝은 벽, 옆 창에서 들어오는 빛과 발밑 마룻결'
-   : '큰 나무 창과 한쪽으로 묶은 짙은 커튼, 벽의 작은 액자와 부드러운 측광';
-  mirror[0]=district+' 리빙 쇼룸 침실 코너의 전신거울, '+room;
-  mirror[1]=mirror[0];
- }
- return {
-  lifestyle:[at(0).street+' · '+streetLight,shop,at(2).reverse],
-  mirror,
+  generation_prompt:plan.generation_prompt+(location?' Interpret this as a candid moment in a new location. Improvise small lived-in details, gesture timing and relaxed finger positions within the planned action. Adapt incidental props and finishes to this space. Do not reproduce the reference set, decor or exact stance.':'')+' Follow this specific physical action and composition. Use a centered straight standing portrait only when explicitly required by the shot plan. Do not copy the pose or camera crop from the identity reference images. Keep hands and props clear of the garment, preserve fit and all mandatory coverage. For detail crops, apply only actions relevant to the product region; do not bring excluded face or body parts into view.',
  };
 }
