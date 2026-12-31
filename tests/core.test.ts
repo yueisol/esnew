@@ -430,3 +430,56 @@ test('prior stair and walking plans are reconciled for generation and review wit
   assert.equal(JSON.stringify(p),before);
  }
 });
+
+test('candid views require visible asymmetry, with free hand contact in every mirror view',()=>{
+ const model={profile:'model',prompt:'identity'};
+ for(const fields of [
+  {subcategory:'니트'},{subcategory:'맨투맨'},{category:'OUTER',subcategory:'무스탕'},
+  {category:'BOTTOM',subcategory:'와이드 데님 팬츠'},{category:'BOTTOM',subcategory:'숏 팬츠'},
+  {category:'BOTTOM',subcategory:'밴딩 바지'},{category:'BOTTOM',subcategory:'스커트'},
+  {category:'DRESS'},{category:'SET'},{category:'OTHER'},
+ ] as Partial<typeof analysis>[]){
+  const item={...analysis,...fields};
+  for(const plans of lookbookSeries(fields,16)){
+   for(const [i,p] of plans.entries()){
+    const text=prompt(model,item,p,[]);
+    const review=reviewInstruction(p);
+    if(i>=6){
+     assert.doesNotMatch(text+review,/standing at attention|rigid attention stance/);
+     continue;
+    }
+    assert.doesNotMatch(p.pose,/나란히|평행하게|고르게|차렷|빈손.*내리기|곧게|양손.*내리기/);
+    assert.ok(text.includes(p.pose),'new poses should reach the image API unchanged');
+    assert.match(text,/No standing at attention/);
+    assert.match(review,/Reject a rigid attention stance.*passed=false/);
+    assert.doesNotMatch(text,/centered straight standing portrait/);
+    if(i>=3){
+     assert.match(p.pose,/빈손/);
+     assert.match(p.pose,/귀|귓바퀴|머리|벽|선반|등받이|커튼|테이블|좌면|무릎 바깥/);
+     assert.match(text,/phone alone does not count/);
+     assert.match(text,i===5?/one side of the seat/:/one leg support more weight/);
+    }
+    if(i===1&&item.category==='BOTTOM'){
+     assert.match(p.pose,/무릎|체중|다리에|발끝/);
+     assert.match(text,/asymmetry in the visible knee.*Do not widen the crop/);
+    }
+   }
+  }
+ }
+});
+
+test('saved and manual stiff poses get relaxed substitutes without changing the archived plans',()=>{
+ const plans=planShots(analysis,optionsSchema.parse({}));
+ for(const i of [0,1,2,3,4,5]){
+  const pose=['평지에서 양발을 나란히 고정하고 양손은 옷을 가리지 않게 내리기','차렷 자세','뒤돌아보면서 차렷','정면 전신 거울 앞에서 두 발을 나란히 두고 빈손은 몸 옆으로 내리기','한 걸음 내딛기','벤치에 앉아 등을 곧게 유지하기'][i];
+  const old={...plans[i],pose};
+  for(const text of [prompt({profile:'model',prompt:'identity'},analysis,old,[]),reviewInstruction(old)]){
+   assert.ok(!text.includes(pose));
+   assert.match(text,/No standing at attention/);
+   if(i===2)assert.match(text,/face must be clearly visible/);
+   if(i>=3)assert.match(text,/빈손/);
+   if(i===5)assert.match(text,/앉아.*좌면/);
+  }
+  assert.equal(old.pose,pose);
+ }
+});

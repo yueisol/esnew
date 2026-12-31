@@ -59,7 +59,7 @@ function composition(type: string, i: number, a: Analysis): Composition {
   if(i===1){
    return {
     lifestyle_product:a.category,
-    pose:a.category==='BOTTOM'?'두 발을 자연스럽게 벌리고 서서 허리선과 밑단 드러내기':'매장 창가에 사선으로 서기',
+    pose:a.category==='BOTTOM'?'한쪽 무릎을 부드럽게 풀고 옆선을 드러내기':'창틀 옆에 사선으로 서서 한 손을 창틀에 얹기',
     camera_angle:`${productCamera(a)} Keep the lens level and verticals straight.`,
     framing:`${lifestyleCrop[a.category]} Wide environmental product shot. Leave recognizable shop surroundings on both sides of the product. Allow at least 15% clear scene width on each side. Increase camera distance while keeping the product sharp and the required body region in frame. ${fitDirection(a)}`,
    };
@@ -116,10 +116,43 @@ function reviewProductCrop(plan:Plan){
  return `Check the product-centered shop shot against the planned crop and sales garment fit. Check the visible cut, drape and ease against the garment references. Check the planned orientation and ensure arms, furniture and the table edge do not hide the product. For a seated view check that the camera follows the seated subject and fabric rests naturally at the lap. Do not infer hidden anatomy. Flag wrong body region, cut-off garment edges or loss of surrounding shop context as shot_compliance issues and set passed=false. ${lower?'The face must be outside the lower-body frame. Mark facial identity as not assessable. Reject a full-body or upper-body substitute. Flag altered waist-to-hip proportions, stretched legs, wrong rise or distorted hem width.':''}`;
 }
 
-const stationary='Stationary poses only. The model is standing still with both feet planted on the same level surface or seated securely as planned. No walking, running, striding, stepping, lifted heels, stairs or stair climbing, even in reflections. No walking figures in the background. Keep the planned framing even when feet are outside the crop.';
+const stationary='Stationary poses only. Keep feet supported on level ground or stay seated as planned. No walking, running, striding, stepping, lifted heels, stairs or stair climbing, even in reflections. No walking figures in the background. Keep the planned framing even when feet are outside the crop.';
 
 function faceTurn(p:Plan){
  return p.shot_type==='LIFESTYLE'&&(p.variation_id?.startsWith('LIFESTYLE_2:')||/rear three-quarter|135–150|95–105 degrees/i.test(p.camera_angle));
+}
+
+function isCandid(p:Plan){
+ return p.shot_type==='LIFESTYLE'||p.shot_type==='MIRROR';
+}
+
+function seated(p:Plan){
+ return /앉|걸터|seated/i.test(p.pose+' '+p.camera_angle)||p.variation_id?.startsWith('MIRROR_2:');
+}
+
+function relaxedPose(p:Plan){
+ if(p.shot_type==='MIRROR'){
+  const action=seated(p)?'사선으로 앉아 빈손으로 좌면을 짚고 그쪽으로 살짝 기대기':
+   '한쪽 다리에 체중을 두고 다른 무릎을 풀며 빈손으로 귀 뒤 머리를 정리하기';
+  return action+'. 스마트폰은 얼굴 옆에 들고 얼굴과 상품은 가리지 않기';
+ }
+ if(p.lifestyle_product==='BOTTOM')return '한쪽 무릎만 살짝 이완해 밑단의 주름 차이를 보여주고 허리선 비워 두기';
+ if(faceTurn(p))return '한쪽 다리에 기대고 어깨를 낮춰 렌즈 쪽으로 편하게 돌아보기';
+ if(seated(p))return '비스듬히 앉아 한 손은 좌면을 짚고 반대 손은 무릎 옆에 얹어 어깨의 힘 풀기';
+ return '한쪽 다리에 체중을 싣고 반대 손으로 귀 뒤 머리를 정리하며 어깨를 살짝 기울이기';
+}
+
+function candidDirection(p:Plan){
+ if(!isCandid(p))return '';
+ const posture=seated(p)
+  ? 'Rest into one side of the seat with a small natural lean and uneven shoulder heights.'
+  : 'Let one leg support more weight, soften the other knee and relax one shoulder. Keep both soles grounded without locking the knees.';
+ const gesture=p.lifestyle_product==='BOTTOM'
+  ? 'Show a subtle asymmetry in the visible knee, toe angle or fabric drape. Keep the actual waistband level and both hems clear. Do not widen the crop to show a gesture.'
+  :p.shot_type==='MIRROR'
+  ? 'The phone alone does not count as a gesture. Give the free hand the planned natural contact and bend its elbow comfortably.'
+  : 'Give one arm a purposeful bend or a light point of contact, keeping the garment clear.';
+ return ' No standing at attention or stiff mannequin pose, even in a front view. Avoid a rigid torso, locked knees and arms pinned to the sides. '+posture+' '+gesture+' Keep the requested viewing angle and natural proportions. No exaggerated hip push.';
 }
 
 // Reconcile saved plans and manually edited poses in memory. Preserve the original archive.
@@ -132,15 +165,16 @@ function capturePlan(saved:Plan):Plan{
   p.scene=p.scene.split(' · ').filter(s=>!steps.test(s)).join(' · ')||'평평하고 넓은 촬영 공간';
   delete p.location_idea;
  }
- if(motion.test(p.pose)){
-  p.pose=p.shot_type==='MIRROR'&&p.variation_id?.startsWith('MIRROR_2:')?'거울 앞에 사선으로 앉아 스마트폰을 얼굴 옆에 들기':
-   turn?'평지에 사선으로 서서 얼굴을 렌즈 쪽으로 돌리기':
-   p.shot_type==='MIRROR'?'거울 앞에 정지해 스마트폰은 얼굴 옆에 들고 빈손은 옷에서 떼기':
-   p.shot_type==='STUDIO'&&p.variation_id?.startsWith('STUDIO_2:')?'양발을 평지에 고정하고 한쪽 팔꿈치를 구부린 비대칭 사선 화보 포즈':
-   '평지에서 양발을 나란히 고정하고 양손은 옷을 가리지 않게 내리기';
+ const rigid=/차렷|차려\s*자세|at attention|팔을.*(?:몸에|옆구리에)\s*붙이|(?:두 발|양발).*(?:나란히|평행|고르게)|빈손.*(?:내리기|자연스럽게 펴기)|양손.*편하게 내려|상체를 곧게|등을 곧게/i;
+ if(isCandid(p)){
+  if(motion.test(p.pose)||rigid.test(p.pose))p.pose=relaxedPose(p);
+  p.generation_prompt=(p.generation_prompt??'').replace('Use a centered straight standing portrait only when explicitly required by the shot plan. ','');
+ }else if(motion.test(p.pose)){
+  p.pose=p.shot_type==='STUDIO'&&p.variation_id?.startsWith('STUDIO_2:')?'양발을 평지에 고정하고 한쪽 팔꿈치를 구부린 비대칭 사선 화보 포즈':
+   '평지에서 양발을 고정하고 양손은 옷을 가리지 않게 내리기';
  }
  if(turn&&/Rear three-quarter|135–150|face need not be visible/i.test(p.camera_angle+' '+p.framing)){
-  p.pose='평지에 서서 가까운 어깨 너머로 카메라를 뒤돌아보기';
+  p.pose='한쪽 다리에 기대고 팔꿈치를 느슨하게 접어 가까운 어깨 너머로 카메라를 뒤돌아보기';
   p.camera_angle='Hips at 95–105 degrees from front. Relax the shoulders toward the lens, both eyes visible, no neck strain.';
   p.expression='카메라를 바라보는 편안한 표정';
   p.framing='Wide environmental full-length photograph, 35–40mm. Entire head and both shoes in frame. Model occupies 50–65% of frame height. The face must be clearly visible. Show only a sliver of the back.';
@@ -159,12 +193,12 @@ function capturePlan(saved:Plan):Plan{
 
 function shotRules(p:Plan){
  const face=faceTurn(p)?' The face must be clearly visible in a diagonal or over-the-shoulder glance. Both eyes and the facial features must be readable. No back-only view, hidden face or forced neck rotation.':'';
- return stationary+face;
+ return stationary+face+candidDirection(p);
 }
 
 export function reviewInstruction(saved: Plan): string {
  const plan=capturePlan(saved);
- return `Quality check. Compare last generated image against model face/body and garment references. Earlier result images are other shots; check excessive similarity. Check garment preservation, anatomy, mirror physics and visibility. Evaluate camera direction, framing, subject scale and crop against this EXACT plan: ${JSON.stringify(plan)}. Treat a frontal torso substitute for a required angled or side view, a tightly filled portrait instead of a wide environmental shot, cropped feet in the full-body mirror shot, or a portrait instead of a garment detail close-up, an off-camera gaze or smile instead of the chic direct-gaze studio front, or ordinary standing/rear view instead of the planned studio editorial pose as shot_compliance issues and set passed=false. Mandatory pose rules: ${shotRules(plan)} Set passed=false for violations or for a tight crop that removes required surroundings. ${faceTurn(plan)?'Reject a rear-only image or face obscured by the shoulder or hair.':'When a face is explicitly optional or excluded, record its absence as not assessable, not as an error by itself.'} For detail shots, partial garment/body visibility is intentional. ${reviewProductCrop(plan)} Check for waxy skin, plastic-looking cloth, implausible lighting, excessive bokeh or harsh sharpening. ${reviewLocation(plan.shot_type)} Assess focus against this direction: ${focusDirection(plan.shot_type)} Flag lost garment detail, depth discontinuities or artificial outlines as shot_compliance issues and set passed=false. Very faint monochrome photographic grain is intentional, not a defect by itself; flag it only if it obscures garment detail or creates visible artifacts. Give Korean issues and mark other uncertainties honestly.`;
+ return `Quality check. Compare last generated image against model face/body and garment references. Earlier result images are other shots; check excessive similarity. Check garment preservation, anatomy, mirror physics and visibility. Evaluate camera direction, framing, subject scale and crop against this EXACT plan: ${JSON.stringify(plan)}. Treat a frontal torso substitute for a required angled or side view, a tightly filled portrait instead of a wide environmental shot, cropped feet in the full-body mirror shot, or a portrait instead of a garment detail close-up, an off-camera gaze or smile instead of the chic direct-gaze studio front, or ordinary standing/rear view instead of the planned studio editorial pose as shot_compliance issues and set passed=false. Mandatory pose rules: ${shotRules(plan)} ${isCandid(plan)?'Reject a rigid attention stance even when the camera angle is correct. Judge the visible posture only.':''} Set passed=false for violations or for a tight crop that removes required surroundings. ${faceTurn(plan)?'Reject a rear-only image or face obscured by the shoulder or hair.':'When a face is explicitly optional or excluded, record its absence as not assessable, not as an error by itself.'} For detail shots, partial garment/body visibility is intentional. ${reviewProductCrop(plan)} Check for waxy skin, plastic-looking cloth, implausible lighting, excessive bokeh or harsh sharpening. ${reviewLocation(plan.shot_type)} Assess focus against this direction: ${focusDirection(plan.shot_type)} Flag lost garment detail, depth discontinuities or artificial outlines as shot_compliance issues and set passed=false. Very faint monochrome photographic grain is intentional, not a defect by itself; flag it only if it obscures garment detail or creates visible artifacts. Give Korean issues and mark other uncertainties honestly.`;
 }
 
 export function prompt(model:{profile:string;prompt:string},a:Analysis,saved:Plan,refs:Asset[],feedback=''){
