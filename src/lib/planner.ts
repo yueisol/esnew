@@ -56,7 +56,7 @@ function composition(type: string, i: number, a: Analysis): Composition {
    return {
     lifestyle_product:a.category,
     pose:a.category==='BOTTOM'?'두 발을 자연스럽게 벌리고 서서 허리선과 밑단 드러내기':'매장 창가에 사선으로 서기',
-    camera_angle:`Front three-quarter view, body rotated 45–60 degrees from camera. ${productCamera(a)} Keep the lens level and verticals straight.`,
+    camera_angle:`${productCamera(a)} Keep the lens level and verticals straight.`,
     framing:`${lifestyleCrop[a.category]} Leave recognizable shop surroundings on both sides of the product, with comfortable room for cropping. Keep the garment large and sharp without a tight detail crop. ${fitDirection(a)}`,
    };
   }
@@ -82,7 +82,7 @@ function composition(type: string, i: number, a: Analysis): Composition {
 
 export function planShots(a: Analysis, o: Options, context: {seed?:string;recent?:Plan[]} = {}): Plan[] {
  const seed=context.seed||randomUUID();
- const scenes=seoulScenes(seed,o.notes,context.recent||[]);
+ const scenes=seoulScenes(seed,o.notes,context.recent||[],a);
  // New plans always include the three fixed studio roles, including queued legacy requests.
  const types = [...Array(3).fill('LIFESTYLE'), ...Array(3).fill('MIRROR'), ...Array(3).fill('STUDIO'), ...Array(2).fill('DETAIL')];
  const counts: Record<string, number> = {};
@@ -107,7 +107,7 @@ export function planShots(a: Analysis, o: Options, context: {seed?:string;recent
 function reviewProductCrop(plan:Plan){
  if(!plan.lifestyle_product)return '';
  const lower=plan.lifestyle_product==='BOTTOM';
- return `Check the product-centered shop shot against the planned crop and sales garment fit. Check the visible cut, drape and ease against the garment references. Do not infer hidden anatomy. Flag wrong body region, cut-off garment edges or loss of surrounding shop context as shot_compliance issues and set passed=false. ${lower?'The face must be outside the lower-body frame. Mark facial identity as not assessable. Reject a full-body or upper-body substitute. Flag altered waist-to-hip proportions, stretched legs, wrong rise or distorted hem width.':''}`;
+ return `Check the product-centered shop shot against the planned crop and sales garment fit. Check the visible cut, drape and ease against the garment references. Check the planned orientation and ensure arms, furniture and the table edge do not hide the product. For a seated view check that the camera follows the seated subject and fabric rests naturally at the lap. Do not infer hidden anatomy. Flag wrong body region, cut-off garment edges or loss of surrounding shop context as shot_compliance issues and set passed=false. ${lower?'The face must be outside the lower-body frame. Mark facial identity as not assessable. Reject a full-body or upper-body substitute. Flag altered waist-to-hip proportions, stretched legs, wrong rise or distorted hem width.':''}`;
 }
 
 export function reviewInstruction(plan: Plan): string {

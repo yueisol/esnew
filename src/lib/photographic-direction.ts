@@ -30,11 +30,11 @@ export function locationDirection(plan:Plan){
  const street=plan.variation_id?.startsWith('LIFESTYLE_0:')||plan.variation_id?.startsWith('LIFESTYLE_2:');
  if(type!=='LIFESTYLE'&&type!=='MIRROR')return '';
  const setting=type==='MIRROR'
-  ? 'Photograph a real fitting area in use. Reflect only what the mirror can see behind the subject, with correct occlusion, reversed details, a single phone and continuous floor lines. Keep other customers out of the fitting area.'
+  ? 'Use a full-length mirror in the specified room or fitting area. Reflect only what the mirror can see behind the subject, with correct occlusion, reversed details, a single phone and continuous floor lines. Keep other customers out of the fitting area.'
   :!plan.lifestyle_product&&!street
   ? 'Use depth, ambient light and natural wear appropriate to the saved location.'
   :plan.lifestyle_product
-  ? 'For a shop setting, place the figure beside an entrance or aisle with clear space behind the garment. Show merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights. Glass should show a single plausible reflection, never a second model.'
+  ? 'For a shop setting, use the specified interior and keep clear space behind the garment. Show furnishings or merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights. Glass should show a single plausible reflection, never a second model.'
   : 'For a street setting, balance a quiet facade behind the garment with a deeper view down the sidewalk on one side. Keep distant passersby irregularly spaced, with natural motion, curb wear and modest reflections.';
  return `LOCATION REALISM: Photograph one believable everyday Seoul location matching the specified scene. A specific user location takes priority over the default neighborhood. ${setting} Keep one horizon, consistent scale and perspective, grounded feet when visible, contact shadows and the same light direction and color spill on clothing and surroundings. Keep the main silhouette clear. Respect the contact point of each hand with any specified fixture and keep background edges from intersecting the outline of the head. Let incidental signage be small, oblique or naturally occluded; use plausible Korean lettering only where legible. Avoid prominent brands, gibberish, repeated people, cloned props, immaculate CGI sets, tourist montages and pasted-in backgrounds. Fill the frame edge to edge.`;
 }

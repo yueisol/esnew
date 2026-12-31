@@ -26,11 +26,11 @@ export function garmentKind(a:Analysis){
 
 const emphasis={
  short:'Show the actual rise, side seam and both leg openings. Keep the lower edge distinct from the thighs. Preserve the visible contour without inventing padding.',
- wide:'Show the width of each leg separately from hip to cuff, including the fabric break over the shoes. Keep the trouser legs uncrossed and avoid tapering or stretching them.',
+ wide:'Show the width of each leg separately from hip to cuff, including the fabric break over the shoes. Keep the trouser legs uncrossed and avoid tapering or stretching them. Stack the rib cage over a neutral pelvis, with shoulders relaxed. Let the actual waist definition flow into a softly rounded hip line where supported by the model references. Show a long, uninterrupted leg line through the drape and shoe contact, without changing the body or lifting the waistband.',
  soft:'Show the relaxed waistband and the natural weight of the fabric as it falls. Preserve soft folds without cinching the waist or adding pleats.',
- sweatshirt:'Show the shoulder line, space between the arms and body, sleeve volume and how the hem rests naturally. Preserve the actual ease without tucking or pulling the garment.',
- vneck:'Keep both sides and the lowest point of the V neckline clear of hair and hands. Preserve the original depth and knit texture.',
- round:'Keep the complete round neckline, shoulder slope and knit surface visible, with hair behind the shoulders.',
+ sweatshirt:'Show the shoulder line, space between the arms and body, sleeve volume and how the hem rests naturally. Let soft folds gather at the cuffs and show the actual shoulder drop. Preserve the actual ease without tucking or pulling the garment. Keep any existing chest print readable.',
+ vneck:'Keep both sides and the lowest point of the V neckline clear of hair and hands. Preserve the original depth and knit texture under soft grazing side light.',
+ round:'Keep the complete round neckline, shoulder slope and knit surface visible, with hair behind the shoulders. Let soft side light graze the yarn and preserve fine fibers against the background.',
  knit:'Show the original neckline and soft yarn relief under gentle side light. Keep the knit relaxed.',
  shearling:'Show the actual collar thickness, edge finish and panel volume. Keep the garment in its evidenced orientation. Never display a second side or reverse the material on inference alone.',
  other:'',

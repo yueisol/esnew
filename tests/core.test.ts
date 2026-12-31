@@ -203,13 +203,13 @@ test('lifestyle 2 frames the product, with consistent pose, optics and review',(
 
 test('fit, camera and action respond to the garment rather than suggested styling',()=>{
  const cases:[Partial<typeof analysis>,string,RegExp,RegExp][]=[
-  [{subcategory:'루즈핏 맨투맨'},'SLEEVE',/sleeve volume/,/45–50mm/],
+  [{subcategory:'루즈핏 맨투맨'},'SWEATSHIRT',/sleeve volume/,/45–50mm/],
   [{category:'BOTTOM',subcategory:'모직 밴딩 팬츠'},'LONG',/relaxed waistband/,/40–45mm/],
   [{category:'BOTTOM',subcategory:'숏 팬츠',waistline:'로우라이즈',design_details:['골반 패드']},'SHORT',/leg openings.*low rise.*padded garment/,/50mm.*upper thighs/],
-  [{category:'BOTTOM',subcategory:'겨울 데님 팬츠',fit:'와이드'},'LONG',/width of each leg/,/40–45mm/],
+  [{category:'BOTTOM',subcategory:'겨울 데님 팬츠',fit:'와이드'},'WIDE',/width of each leg/,/40–45mm/],
   [{subcategory:'헤어리 니트',neckline:'딥 브이넥'},'NECK',/lowest point of the V/,/45–50mm/],
   [{subcategory:'라운드 니트'},'NECK',/complete round neckline/,/45–50mm/],
-  [{category:'OUTER',subcategory:'리버시블 무스탕'},'SLEEVE',/collar thickness/,/45–50mm/],
+  [{category:'OUTER',subcategory:'리버시블 무스탕'},'SHEARLING',/collar thickness/,/45–50mm/],
  ];
  for(const [fields,group,feature,angle] of cases){
   const item={...analysis,...fields,styling_recommendations:['숏 팬츠와 브이넥 니트']};
@@ -262,4 +262,65 @@ test('the two detail cuts target distinct features of each item in all supported
    assert.match(plans[1].camera_angle,/45–50mm/);
   }
  }
+});
+
+function lookbookSeries(fields:Partial<typeof analysis>,count:number){
+ const item={...analysis,...fields};
+ const options=optionsSchema.parse({notes:'성수에서 촬영',hair:'웨이브'});
+ let recent:ReturnType<typeof planShots>=[];
+ return Array.from({length:count},(_,n)=>{
+  const plans=planShots(item,options,{seed:'look-'+n,recent});
+  recent=[...plans,...recent].slice(0,110);
+  assert.ok(plans.slice(0,6).every(p=>p.scene.startsWith('성수')&&p.hairstyle==='웨이브'));
+  return plans;
+ });
+}
+
+test('seated cafe and knit poses have support, compatible gaze, height and unobstructed hems',()=>{
+ const sweat=lookbookSeries({subcategory:'코튼 맨투맨'},5).map(p=>p[1]);
+ const knit=lookbookSeries({subcategory:'헤어리 라운드 니트'},5).map(p=>p[1]);
+ assert.ok(sweat.every(p=>/카페 매장 안.*커피 머신/.test(p.scene)));
+ assert.ok(knit.every(p=>/리빙 매장 안.*큰 창/.test(p.scene)&&/side light/.test(p.framing)));
+ assert.ok(sweat.some(p=>p.pose.includes('곡목 의자')&&p.scene.includes('곡목 의자')&&p.expression.includes('손끝')));
+ assert.ok(knit.some(p=>p.pose.includes('창턱')&&p.scene.includes('원목 창턱')&&p.expression.includes('창밖')));
+ for(const p of [...sweat,...knit]){
+  assert.equal(p.camera_angle.includes('seated model'),/앉/.test(p.pose));
+  if(/앉/.test(p.pose)){
+   assert.match(p.camera_angle,/chest level.*without hiding the hem/);
+   assert.match(reviewInstruction(p),/table edge do not hide/);
+  }
+ }
+});
+
+test('shearling motions correspond to the entryway and stay out of other garment plans',()=>{
+ const coats=lookbookSeries({category:'OUTER',subcategory:'시어링 무스탕'},4).map(p=>p[1]);
+ assert.ok(coats.every(p=>p.scene.includes('베이커리 매장 안')&&!/앉/.test(p.pose)));
+ assert.ok(coats.some(p=>p.pose.includes('세로 손잡이')&&p.scene.includes('세로 나무 손잡이')&&p.expression.includes('문밖')));
+ const shirts=lookbookSeries({subcategory:'셔츠'},12);
+ assert.ok(shirts.flat().every(p=>!/칼라|바짓단|맨투맨/.test(p.pose)));
+});
+
+test('wide-leg series rotates straight, oblique and profile views without contradicting the crop',()=>{
+ const series=lookbookSeries({category:'BOTTOM',subcategory:'와이드 데님 팬츠',garment_length:'발등'},4);
+ const angles=new Set<string>();
+ for(const plans of series){
+  const [first,middle,rear,mirror,oblique]=plans;
+  for(const street of [first,rear])assert.match(street.camera_angle,/waist level/);
+  assert.match(middle.scene,/주방 가구/);
+  assert.match(mirror.scene,/흰 침구/);
+  assert.ok(oblique.scene.startsWith(mirror.scene));
+  assert.match(middle.framing,/above the waistband.*both shoes.*neutral pelvis.*without changing the body/);
+  assert.match(mirror.product_focus,/softly rounded hip line/);
+  assert.match(middle.camera_angle,/40–45mm.*upper thigh level/);
+  const matches=middle.camera_angle.match(/Straight front|90-degree side profile|45–60 degrees/g);
+  assert.equal(matches?.length,1);
+  angles.add(matches![0]);
+  if(middle.pose.includes('정면')){
+   assert.match(middle.camera_angle,/Straight front/);
+   assert.doesNotMatch(middle.camera_angle,/Photograph the model's/);
+  }
+  if(middle.pose.includes('정확히 옆'))assert.match(middle.camera_angle,/90-degree side profile/);
+  assert.match(reviewInstruction(middle),/face must be outside/);
+ }
+ assert.equal(angles.size,3);
 });
