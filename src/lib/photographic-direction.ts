@@ -35,7 +35,7 @@ export function locationDirection(plan:Plan){
   ? 'Use depth, ambient light and natural wear appropriate to the saved location.'
   :plan.lifestyle_product
   ? 'For a shop setting, use the specified interior and keep clear space behind the garment. Show furnishings or merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights. Glass should show a single plausible reflection, never a second model.'
-  : 'For a street setting, balance a quiet facade behind the garment with a deeper view down the sidewalk on one side. Keep distant passersby irregularly spaced, with natural motion, curb wear and modest reflections.';
+  : 'For a street setting, balance a quiet facade behind the garment with a deeper view down the sidewalk on one side. Keep the ground level with natural curb wear and modest reflections. Any distant people are seated or standing still.';
  const creative=type!=='LIFESTYLE'?'':plan.location_idea
   ? 'Develop the suggested location as one coherent place, adapting fixtures to the action.'
   : plan.lifestyle_product

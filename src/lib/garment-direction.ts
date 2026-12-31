@@ -61,9 +61,9 @@ export function detailTargets(a:Analysis):[string,string]|undefined{
 
 export function productCamera(a:Analysis){
  const kind=garmentKind(a);
- if(kind==='short')return 'Use a 50mm full-frame perspective, level with the upper thighs. End a little below the actual short hem, leaving clear space above the knees where possible. Show the complete hip line.';
- if(kind==='wide'||kind==='soft')return 'Use a 40–45mm full-frame perspective. Step back enough to retain both hems, shoes and a strip of floor. Keep the two leg silhouettes distinct.';
- if(a.category==='BOTTOM')return 'Use a level 45–50mm full-frame perspective, varying distance for the actual garment length.';
- if(a.category==='TOP'||a.category==='OUTER')return 'Use a 45–50mm full-frame perspective. Leave about 10–15% headroom and shop context beyond both elbows, widening for a long hem.';
- return 'Use a 35–45mm full-frame perspective. Adjust distance for the complete product silhouette.';
+ if(kind==='short')return 'Use a 38–40mm full-frame perspective, level with the upper thighs. End a little below the actual short hem, leaving clear space above the knees where possible. Show the complete hip line.';
+ if(kind==='wide'||kind==='soft')return 'Use a 35–38mm full-frame perspective. Allow enough distance to retain both hems, shoes and a strip of floor. Keep the two leg silhouettes distinct.';
+ if(a.category==='BOTTOM')return 'Use a level 35–38mm full-frame perspective, varying distance for the actual garment length.';
+ if(a.category==='TOP'||a.category==='OUTER')return 'Use a 35–38mm full-frame perspective. Leave about 16–20% headroom and shop context beyond both elbows, widening for a long hem.';
+ return 'Use a 35–38mm full-frame perspective. Adjust distance for the complete product silhouette.';
 }

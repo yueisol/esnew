@@ -5,15 +5,15 @@ test('new and legacy count inputs produce 11 independent plans with three fixed 
 test('reference selection preserves identity and each product role under cap',()=>{const assets=Array.from({length:30},(_,i)=>({id:String(i),role:i===27?'face':i===28?'mannequin':i===29?'detail':'cutout'})) as Asset[];const refs=references(assets);assert.equal(refs.length,16);assert.equal(refs[0].role,'face');assert.ok(refs.some(a=>a.role==='detail'));const p=prompt({profile:'model',prompt:'same face'},analysis,planShots(analysis,optionsSchema.parse({}))[0],refs);assert.match(p,/Reference 1: face/);assert.match(p,/never a collage/);assert.match(p,/exact count/);});
 test('retry only transient errors, bounded exponential backoff',async()=>{let calls=0;const sleeps:number[]=[];assert.equal(await retry(async()=>{if(++calls<3)throw new ApiError('rate limit',429);return 'ok';},async n=>{sleeps.push(n);}), 'ok');assert.equal(calls,3);assert.ok(sleeps[1]>sleeps[0]);calls=0;await assert.rejects(retry(async()=>{calls++;throw new ApiError('unauthorized',401);},async()=>{}));assert.equal(calls,1);});
 
-test('every category and count includes wide rear view, true profile, full-body mirror and face-free detail crops',()=>{
+test('every category and count includes wide face-visible turn, true profile, full-body mirror and face-free detail crops',()=>{
  for(const category of ['TOP','BOTTOM','DRESS','OUTER','SET','OTHER'] as const){
   for(const count of [10,11] as const){
    const plans=planShots({...analysis,category},optionsSchema.parse({count}));
    const lifestyle=plans.filter(p=>p.shot_type==='LIFESTYLE');
    assert.match(lifestyle[0].framing,/50–65%/);
-   assert.match(lifestyle[2].camera_angle,/Rear three-quarter/);
+   assert.match(lifestyle[2].camera_angle,/Diagonal side view|Over-the-shoulder glance/);
    assert.match(lifestyle[2].framing,/Entire head and both shoes/);
-   assert.match(lifestyle[2].framing,/face need not be visible/);
+   assert.match(lifestyle[2].framing,/face must be clearly visible/);
    assert.match(lifestyle[1].camera_angle,/45–60 degrees/);
    const studio=plans.filter(p=>p.shot_type==='STUDIO');
    assert.match(studio[1].camera_angle,/90-degree side profile/);
@@ -163,7 +163,7 @@ test('Seoul street, shop and mirror prompts stay local to the selected scene',()
 
 test('lifestyle 2 frames the product, with consistent pose, optics and review',()=>{
  const crops={
-  TOP:/Upper-body composition.*mid-thigh.*entire hem/,
+  TOP:/Upper-body composition.*lower thigh.*entire hem/,
   BOTTOM:/Lower-body composition.*above the waistband.*OUT of frame.*both shoes.*short skirts/,
   OUTER:/short jacket.*entire coat hem/,
   DRESS:/Full-length.*complete dress/,
@@ -203,13 +203,13 @@ test('lifestyle 2 frames the product, with consistent pose, optics and review',(
 
 test('fit, camera and action respond to the garment rather than suggested styling',()=>{
  const cases:[Partial<typeof analysis>,string,RegExp,RegExp][]=[
-  [{subcategory:'루즈핏 맨투맨'},'SWEATSHIRT',/sleeve volume/,/45–50mm/],
-  [{category:'BOTTOM',subcategory:'모직 밴딩 팬츠'},'LONG',/relaxed waistband/,/40–45mm/],
-  [{category:'BOTTOM',subcategory:'숏 팬츠',waistline:'로우라이즈',design_details:['골반 패드']},'SHORT',/leg openings.*low rise.*padded garment/,/50mm.*upper thighs/],
-  [{category:'BOTTOM',subcategory:'겨울 데님 팬츠',fit:'와이드'},'WIDE',/width of each leg/,/40–45mm/],
-  [{subcategory:'헤어리 니트',neckline:'딥 브이넥'},'NECK',/lowest point of the V/,/45–50mm/],
-  [{subcategory:'라운드 니트'},'NECK',/complete round neckline/,/45–50mm/],
-  [{category:'OUTER',subcategory:'리버시블 무스탕'},'SHEARLING',/collar thickness/,/45–50mm/],
+  [{subcategory:'루즈핏 맨투맨'},'SWEATSHIRT',/sleeve volume/,/35–38mm/],
+  [{category:'BOTTOM',subcategory:'모직 밴딩 팬츠'},'LONG',/relaxed waistband/,/35–38mm/],
+  [{category:'BOTTOM',subcategory:'숏 팬츠',waistline:'로우라이즈',design_details:['골반 패드']},'SHORT',/leg openings.*low rise.*padded garment/,/38–40mm.*upper thighs/],
+  [{category:'BOTTOM',subcategory:'겨울 데님 팬츠',fit:'와이드'},'WIDE',/width of each leg/,/35–38mm/],
+  [{subcategory:'헤어리 니트',neckline:'딥 브이넥'},'NECK',/lowest point of the V/,/35–38mm/],
+  [{subcategory:'라운드 니트'},'NECK',/complete round neckline/,/35–38mm/],
+  [{category:'OUTER',subcategory:'리버시블 무스탕'},'SHEARLING',/collar thickness/,/35–38mm/],
  ];
  for(const [fields,group,feature,angle] of cases){
   const item={...analysis,...fields,styling_recommendations:['숏 팬츠와 브이넥 니트']};
@@ -259,7 +259,7 @@ test('the two detail cuts target distinct features of each item in all supported
    assert.match(reviewInstruction(plans[10]),second);
    assert.match(plans[0].framing,/40–45mm/);
    assert.match(plans[2].framing,/35–40mm/);
-   assert.match(plans[1].camera_angle,/45–50mm/);
+   assert.match(plans[1].camera_angle,/35–38mm/);
   }
  }
 });
@@ -311,7 +311,7 @@ test('wide-leg series rotates straight, oblique and profile views without contra
   assert.notEqual(oblique.location_id,mirror.location_id);
   assert.match(middle.framing,/above the waistband.*both shoes.*neutral pelvis.*without changing the body/);
   assert.match(mirror.product_focus,/softly rounded hip line/);
-  assert.match(middle.camera_angle,/40–45mm.*upper thigh level/);
+  assert.match(middle.camera_angle,/35–38mm.*upper thigh level/);
   const matches=middle.camera_angle.match(/Straight front|90-degree side profile|45–60 degrees/g);
   assert.equal(matches?.length,1);
   angles.add(matches![0]);
@@ -373,4 +373,60 @@ test('free-form locations are specific to one shoot, with open design for cached
   }
  }
  assert.ok(first.slice(3).every(p=>!p.location_idea));
+});
+
+test('all roles stay stationary, mirror views widen and the third street shot always shows the face',()=>{
+ const model={profile:'model',prompt:'identity'};
+ const views=new Set<string>();
+ for(const fields of [
+  {subcategory:'니트'},{subcategory:'맨투맨'},{category:'OUTER',subcategory:'무스탕'},
+  {category:'BOTTOM',subcategory:'와이드 데님 팬츠'},{category:'BOTTOM',subcategory:'숏 팬츠'},
+  {category:'BOTTOM',subcategory:'밴딩 바지'},{category:'BOTTOM',subcategory:'스커트'},
+  {category:'DRESS'},{category:'SET'},{category:'OTHER'},
+ ] as Partial<typeof analysis>[]){
+  const item={...analysis,...fields};
+  for(const plans of lookbookSeries(fields,20)){
+   for(const p of plans){
+    assert.doesNotMatch(p.pose,/걷|걸어|걸음|워킹|보행|내딛|내디|보폭|계단|뒤꿈치|런웨이|발을.*옮기/);
+    assert.doesNotMatch(p.scene,/계단|촬영용 단/);
+    assert.match(prompt(model,item,p,[]),/Stationary poses only.*No walking.*stair climbing/);
+    assert.match(reviewInstruction(p),/No walking.*stair climbing.*passed=false/);
+   }
+   const [,shop,turn,...rest]=plans;
+   assert.match(shop.camera_angle,/35–38mm|38–40mm/);
+   assert.match(shop.framing,/15% clear scene width on each side/);
+   assert.match(turn.camera_angle,/both eyes are visible/);
+   assert.doesNotMatch(turn.expression,/얼굴 노출 불필요/);
+   views.add(turn.camera_angle.split('.')[0]);
+   for(const text of [prompt(model,item,turn,[]),reviewInstruction(turn)]){
+    assert.match(text,/face must be clearly visible/);
+    assert.doesNotMatch(text,/face need not|135–150|Rear three-quarter|hidden faces in side/);
+   }
+   for(const p of rest.slice(0,3)){
+    assert.match(p.camera_angle,/28–32mm/);
+    assert.match(p.framing,/entire head, both feet and both shoes.*room on both sides.*50–65%/);
+    assert.doesNotMatch(p.framing,/head-to-upper-thigh/);
+   }
+   assert.match(plans[5].camera_angle,/Seated oblique/);
+   assert.match(plans[5].framing,/Include the seat/);
+  }
+ }
+ assert.deepEqual(views,new Set(['Diagonal side view','Over-the-shoulder glance']));
+});
+
+test('prior stair and walking plans are reconciled for generation and review without rewriting history',()=>{
+ const plans=planShots(analysis,optionsSchema.parse({}));
+ const legacy={...plans[2],scene:'성수 골목 · 낮은 계단',pose:'카메라 반대쪽 계단을 오르기',camera_angle:'Rear three-quarter view, 135–150 degrees',framing:'The face need not be visible',expression:'얼굴 노출 불필요'};
+ const mirror={...plans[4],camera_angle:'Three-quarter mirror reflection',pose:'한 걸음 옮기기',framing:'Relaxed head-to-upper-thigh reflection'};
+ const edited={...plans[7],pose:'워킹 중'};
+ for(const p of [legacy,mirror,edited]){
+  const before=JSON.stringify(p);
+  for(const text of [prompt({profile:'model',prompt:'identity'},analysis,p,[]),reviewInstruction(p)]){
+   assert.doesNotMatch(text,/135–150|face need not|계단|걸음|워킹 중|head-to-upper-thigh|얼굴 노출 불필요.*Rear three-quarter/);
+   assert.match(text,/Stationary poses only/);
+   if(p===legacy)assert.match(text,/both eyes visible/);
+   if(p===mirror)assert.match(text,/28–32mm/);
+  }
+  assert.equal(JSON.stringify(p),before);
+ }
 });
