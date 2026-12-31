@@ -18,6 +18,13 @@ const variants:Record<string,Variant[]>={
   {pose:'상품을 가리지 않도록 몸 바깥쪽에서 한 손을 귀 뒤로 넘기며 서 있기'},
   {pose:'책상 모서리에 몸을 기대지 않고 옆에 서서 한 손끝만 가볍게 대기',setting:'모델 옆 허리 높이의 미니멀한 테이블'},
  ],
+ LIFESTYLE_1_BOTTOM:[
+  {pose:'체중을 뒤쪽 다리에 두고 앞발을 반 걸음 내밀어 허리선과 옆선을 자연스럽게 보여주기'},
+  {pose:'두 발을 골반 너비로 벌리고 양손을 몸 바깥으로 편하게 내려 밑단까지 드러내기'},
+  {pose:'짧게 걷다가 뒤꿈치를 살짝 들어 원단의 움직임을 보여주되 두 다리를 겹치지 않기'},
+  {pose:'한쪽 발끝만 살짝 바깥으로 돌리고 양손은 허리선과 주머니에서 떨어뜨리기'},
+  {pose:'체중을 한쪽으로 옮긴 채 반대쪽 무릎의 힘을 살짝 빼고 옷의 흐름 보여주기'},
+ ],
  LIFESTYLE_2:[
   {pose:'몸은 사선 후면을 유지하며 카메라에서 멀어지는 짧은 걸음을 내딛기'},
   {pose:'사선 후면으로 멈춰 서서 한쪽 발끝만 옆으로 두기, 뒤돌아보지 않기'},
@@ -90,22 +97,24 @@ const variants:Record<string,Variant[]>={
 function rank(seed:string,key:string){return createHash('sha256').update(seed+'|'+key).digest().readUInt32BE(0);}
 function pick<T>(items:T[],seed:string,key:string){return items[rank(seed,key)%items.length];}
 export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string,recent:Plan[]):Plan{
- const slot=`${plan.shot_type}_${index}`;
- const choices=variants[slot].map((v,n)=>({...v,id:`${slot}:${n}`})).filter(v=>!v.seated||!['BOTTOM','DRESS'].includes(a.category));
+ const lower=plan.lifestyle_product==='BOTTOM';
+ const slot=lower?'LIFESTYLE_1_BOTTOM':`${plan.shot_type}_${index}`;
+ const choices=variants[slot].map((v,n)=>({...v,id:`${slot}:${n}`})).filter(v=>!v.seated||(!['BOTTOM','DRESS'].includes(a.category)&&(!plan.lifestyle_product||a.category==='TOP')));
  const previous=recent.find(p=>typeof p.variation_id==='string'&&p.variation_id.startsWith(slot+':'))?.variation_id;
  const eligible=choices.filter(v=>v.id!==previous);
  const frequency=(id:string)=>recent.filter(p=>p.variation_id===id).length;
  const selected=eligible.sort((a,b)=>frequency(a.id)-frequency(b.id)||rank(seed,a.id)-rank(seed,b.id))[0];
  const detail=plan.shot_type==='DETAIL';
  const studioFront=plan.shot_type==='STUDIO'&&index===0;
- const height=studioFront?'eye level':plan.shot_type==='MIRROR'?'face level beside the face':pick(['eye level','upper-chest level with a level horizon','slightly below eye level, with parallel vertical lines'],seed,slot+'height');
+ const productHeight=lower?'upper thigh level, aimed horizontally at the garment':plan.lifestyle_product==='TOP'?'chest level':plan.lifestyle_product?'waist level':undefined;
+ const height=productHeight??(studioFront?'eye level':plan.shot_type==='MIRROR'?'face level beside the face':pick(['eye level','upper-chest level with a level horizon','slightly below eye level, with parallel vertical lines'],seed,slot+'height'));
  const placement=studioFront?'Use a balanced central placement with breathing room on both sides.':pick(detail?['Center the selected seam or structure in the close crop.','Place the selected seam diagonally across the close crop; keep all texture in focus.']:['Place the model slightly left of centre with usable scene space on the right.','Place the model slightly right of centre with usable scene space on the left.','Use a balanced central placement with breathing room on both sides.'],seed,slot+'placement');
  const direction=pick(['left','right'],seed,slot+'side');
  let camera=plan.camera_angle;
  if(!detail){camera=camera.replace(/natural eye-level camera|environmental eye-level camera/g,`camera at ${height}`);camera+=` Camera height: ${height}. Keep the specified body rotation; no extreme high/low angle or wide-angle distortion.`;if((index>0&&plan.shot_type==='STUDIO'&&index!==2)||plan.shot_type==='LIFESTYLE'||(plan.shot_type==='MIRROR'&&index===1))camera+=` Photograph the model's ${direction} side while preserving the specified front/rear/side orientation.`;}
  const pose=selected.pose+(studioFront?' 얼굴·어깨·골반은 정면, 카메라 렌즈를 시크하게 응시하기.':'')+(plan.shot_type==='MIRROR'?` 스마트폰은 얼굴 옆에 들고 상품을 가리지 않기.${index<2?' 얼굴 전체 노출.':''}`:'');
  return {...plan,variation_id:selected.id,pose,scene:plan.scene+(selected.setting?` · ${selected.setting}`:''),camera_angle:camera,framing:plan.framing+' '+placement,
-  expression:studioFront||plan.expression.includes('얼굴 노출 불필요')?plan.expression:pick(['은은한 미소, 턱과 눈에 힘을 빼기','입술을 편안히 둔 차분한 표정','시선을 카메라 살짝 옆에 둔 자연스러운 표정','미소가 막 사라지는 순간의 편안한 표정'],seed,slot+'expression'),
+  expression:lower?'얼굴은 프레임 밖으로 제외':studioFront||plan.expression.includes('얼굴 노출 불필요')?plan.expression:pick(['은은한 미소, 턱과 눈에 힘을 빼기','입술을 편안히 둔 차분한 표정','시선을 카메라 살짝 옆에 둔 자연스러운 표정','미소가 막 사라지는 순간의 편안한 표정'],seed,slot+'expression'),
   hairstyle:o.hair==='자동 추천'?pick(['귀 뒤로 넘긴 긴 생머리','로우 포니테일','하프업','느슨하게 묶은 머리'],seed,slot+'hair'):o.hair,
   generation_prompt:plan.generation_prompt+' Follow this specific physical action and composition. Use a centered straight standing portrait only when explicitly required by the shot plan. Do not copy the pose or camera crop from the identity reference images. Keep hands and props clear of the garment, preserve fit and all mandatory coverage. For detail crops, apply only actions relevant to the product region; do not bring excluded face or body parts into view.',
  };

@@ -9,7 +9,7 @@ export function references(assets:Asset[],max=16){
  for(const a of assets)if(!ordered.includes(a))ordered.push(a);
  return ordered.slice(0,max);
 }
-type Composition = Pick<Plan, 'pose' | 'camera_angle' | 'framing'>;
+type Composition = Pick<Plan, 'pose' | 'camera_angle' | 'framing' | 'lifestyle_product'>;
 
 const categoryFraming: Record<Analysis['category'], string> = {
  TOP: 'Show the entire top, including sleeves and hem; keep its neckline and silhouette readable.',
@@ -18,6 +18,17 @@ const categoryFraming: Record<Analysis['category'], string> = {
  OUTER: 'Show the entire outer garment, shoulders, sleeves, front or back construction as appropriate to the view.',
  SET: 'Show all pieces of the set and their full silhouette.',
  OTHER: 'Show the entire sales product clearly on the registered model.',
+};
+
+// Only the middle lifestyle image uses a tighter, garment-specific crop.
+// Store the category in the plan so retries and review use the same contract.
+const lifestyleCrop: Record<Analysis['category'], string> = {
+ TOP: 'Upper-body composition from the top of the head to mid-thigh. Leave natural headroom and both sleeves, cuffs and the entire hem in view. Center the top, not the face. Exclude the feet.',
+ BOTTOM: 'Lower-body composition. Start just above the waistband, with head, face, shoulders and chest OUT of frame. Center the waistband-to-hem silhouette. Show the entire waistband, hip fit, drape and every visible hem. For long trousers or skirts include both shoes and a little floor. For shorts or short skirts end below the hem, away from knee joints. Keep hands, counters and other garments clear of the waist and hem. Never widen to a head-to-toe portrait.',
+ OUTER: 'Upper-body composition from the head to mid-thigh for a short jacket. For longer outerwear, widen only as far as necessary to include the entire coat hem with space below it. Keep collar, cuffs, opening and full silhouette in view.',
+ DRESS: 'Full-length composition centered on the complete dress, with neckline, waist, skirt drape and hem visible down to the shoes.',
+ SET: 'Full-length composition showing every piece together, including their proportions, waist transition and hems down to the shoes.',
+ OTHER: 'Frame the body region where the referenced item is worn. Show the complete item with a small margin and enough body context to judge its fit.',
 };
 
 const detailRegions: Record<Analysis['category'], [string, string]> = {
@@ -39,12 +50,18 @@ function composition(type: string, i: number, a: Analysis): Composition {
   };
  }
  if (type === 'LIFESTYLE') {
-  const poses = ['카메라와 45도 사선 방향으로 자연스럽게 걷기', '벽 옆에 사선으로 기대어 창밖 바라보기', '카메라에서 멀어지는 방향으로 걸어가며 사선 뒷모습 보여주기'];
-  const angles = ['Front three-quarter view, body rotated 45 degrees from camera; environmental eye-level camera 4–6 metres away', 'Front three-quarter view, body rotated 45–60 degrees from camera; camera 2–3 metres away', 'Rear three-quarter view, body rotated 135–150 degrees away from camera; camera 4–6 metres away. Back and side of garment visible. Do not turn torso toward camera'];
-  const frame = i === 1
-   ? `${a.category === 'TOP' ? 'Head to below hips, with the entire top visible' : 'Full-length view'}. Keep relaxed space around the model, not an edge-to-edge body crop.`
-   : 'Wide environmental full-length photograph. Entire head and both shoes inside the frame. Model occupies 50–65% of image height with at least 10% breathing room above head and below feet. Include substantial real scene on both sides. Negative space must be the photographed environment, NOT blank padding or a border. Do not zoom in for a portrait.';
-  return {pose: poses[i], camera_angle: angles[i], framing: `${frame} ${product}${i === 2 ? ' The face need not be visible; do not force a face toward camera. Keep hair from covering garment back. Preserve only evidenced back construction; do not invent unseen details.' : ''}`};
+  if(i===1){
+   return {
+    lifestyle_product:a.category,
+    pose:a.category==='BOTTOM'?'두 발을 자연스럽게 벌리고 서서 허리선과 밑단 드러내기':'매장 창가에 사선으로 서기',
+    camera_angle:'Front three-quarter view, body rotated 45–60 degrees from camera. Adjust working distance to frame the sales garment. Keep the lens level and verticals straight.',
+    framing:`${lifestyleCrop[a.category]} Leave recognizable shop surroundings on both sides of the product, with comfortable room for cropping. Keep the garment large and sharp without a tight detail crop.`,
+   };
+  }
+  const pose = i===0?'카메라와 45도 사선 방향으로 자연스럽게 걷기':'카메라에서 멀어지는 방향으로 걸어가며 사선 뒷모습 보여주기';
+  const camera_angle = i===0?'Front three-quarter view, body rotated 45 degrees from camera; environmental eye-level camera 4–6 metres away':'Rear three-quarter view, body rotated 135–150 degrees away from camera; camera 4–6 metres away. Back and side of garment visible. Do not turn torso toward camera';
+  const frame = 'Wide environmental full-length photograph. Entire head and both shoes inside the frame. Model occupies 50–65% of image height with at least 10% breathing room above head and below feet. Include substantial real scene on both sides. Negative space must be the photographed environment, NOT blank padding or a border. Do not zoom in for a portrait.';
+  return {pose, camera_angle, framing: `${frame} ${product}${i === 2 ? ' The face need not be visible; do not force a face toward camera. Keep hair from covering garment back. Preserve only evidenced back construction; do not invent unseen details.' : ''}`};
  }
  if (type === 'MIRROR') {
   return {
@@ -83,10 +100,16 @@ export function planShots(a: Analysis, o: Options, context: {seed?:string;recent
  });
 }
 
+function reviewProductCrop(plan:Plan){
+ if(!plan.lifestyle_product)return '';
+ const lower=plan.lifestyle_product==='BOTTOM';
+ return `Check the product-centered shop shot against the planned crop. Flag wrong body region, cut-off garment edges or loss of surrounding shop context as shot_compliance issues and set passed=false. ${lower?'The face must be outside the lower-body frame. Mark facial identity as not assessable. Reject a full-body or upper-body substitute.':''}`;
+}
+
 export function reviewInstruction(plan: Plan): string {
- return `Quality check. Compare last generated image against model face/body and garment references. Earlier result images are other shots; check excessive similarity. Check garment preservation, anatomy, mirror physics and visibility. Evaluate camera direction, framing, subject scale and crop against this EXACT plan: ${JSON.stringify(plan)}. Treat a frontal substitute for a side/rear view, a tightly filled portrait instead of a wide environmental shot, cropped feet in the full-body mirror shot, or a portrait instead of a garment detail close-up, an off-camera gaze or smile instead of the chic direct-gaze studio front, or ordinary standing/rear view instead of the planned studio editorial pose as shot_compliance issues and set passed=false. Identity consistency does NOT require a visible face: intentionally hidden faces in side/rear views or face-free detail crops are valid. For those shots, record face consistency as not assessable for this planned view, not as an error by itself. For detail shots, partial garment/body visibility is intentional. Check for waxy skin, plastic-looking cloth, implausible lighting, excessive bokeh or harsh sharpening. ${reviewLocation(plan.shot_type)} Assess focus against this direction: ${focusDirection(plan.shot_type)} Flag lost garment detail, depth discontinuities or artificial outlines as shot_compliance issues and set passed=false. Very faint monochrome photographic grain is intentional, not a defect by itself; flag it only if it obscures garment detail or creates visible artifacts. Give Korean issues and mark other uncertainties honestly.`;
+ return `Quality check. Compare last generated image against model face/body and garment references. Earlier result images are other shots; check excessive similarity. Check garment preservation, anatomy, mirror physics and visibility. Evaluate camera direction, framing, subject scale and crop against this EXACT plan: ${JSON.stringify(plan)}. Treat a frontal substitute for a side/rear view, a tightly filled portrait instead of a wide environmental shot, cropped feet in the full-body mirror shot, or a portrait instead of a garment detail close-up, an off-camera gaze or smile instead of the chic direct-gaze studio front, or ordinary standing/rear view instead of the planned studio editorial pose as shot_compliance issues and set passed=false. Identity consistency does NOT require a visible face: intentionally hidden faces in side/rear views or face-free detail crops are valid. For those shots, record face consistency as not assessable for this planned view, not as an error by itself. For detail shots, partial garment/body visibility is intentional. ${reviewProductCrop(plan)} Check for waxy skin, plastic-looking cloth, implausible lighting, excessive bokeh or harsh sharpening. ${reviewLocation(plan.shot_type)} Assess focus against this direction: ${focusDirection(plan.shot_type)} Flag lost garment detail, depth discontinuities or artificial outlines as shot_compliance issues and set passed=false. Very faint monochrome photographic grain is intentional, not a defect by itself; flag it only if it obscures garment detail or creates visible artifacts. Give Korean issues and mark other uncertainties honestly.`;
 }
 
 export function prompt(model:{profile:string;prompt:string},a:Analysis,p:Plan,refs:Asset[],feedback=''){
- return `Create ONE independent commercial fashion photograph, never a collage.\nA. MODEL IDENTITY: ${model.profile}\n${model.prompt}\nReference roles in exact input order:\n${refs.map((r,i)=>`Reference ${i+1}: ${r.role}`).join('\n')}\nB. PRODUCT IDENTITY: ${JSON.stringify(a)}\nC. STYLING: ${p.styling}\nD. SCENE: ${p.scene}\n${locationDirection(p.shot_type)}\nE. POSE: ${p.pose}; expression ${p.expression}; hair ${p.hairstyle}\nF. CAMERA (MANDATORY COMPOSITION): ${p.camera_angle}; ${p.framing}. These shot-specific angle, distance and crop instructions take precedence over a generic face portrait or whole-garment presentation. Model reference portraits define identity, NOT camera framing. A hidden or cropped-out face does not change the model identity.\nPHOTOGRAPHIC RENDERING: ${photographicDirection(p.shot_type)}\nG. LIGHTING: ${p.lighting}\nH. PRESERVATION RULES: Preserve source garment color, weave, thickness, texture, cut, fit, length, neckline, sleeves, exact count and placement of buttons, zippers, pockets, logos, prints and seams. Do not invent unclear details. Mannequin references define drape ONLY; remove mannequin. Identity images define the person ONLY, never copy their clothes. Keep product unobstructed. Hair must not cover important neckline/shoulder details.\nI. NEGATIVE CONSTRAINTS: No different person, garment redesign, extra limbs, malformed hands, implausible mirror reflections, heavy retouching, duplicate compositions, text overlays, or watermarks. Mirror shots must have plausible phone orientation and reflections; phone must not obscure garment.\nSHOT: ${p.shot_type}; focus ${p.product_focus}. ${p.generation_prompt}\nCorrections from review/user: ${feedback}`;
+ return `Create ONE independent commercial fashion photograph, never a collage.\nA. MODEL IDENTITY: ${model.profile}\n${model.prompt}\nReference roles in exact input order:\n${refs.map((r,i)=>`Reference ${i+1}: ${r.role}`).join('\n')}\nB. PRODUCT IDENTITY: ${JSON.stringify(a)}\nC. STYLING: ${p.styling}\nD. SCENE: ${p.scene}\n${locationDirection(p.shot_type)}\nE. POSE: ${p.pose}; expression ${p.expression}; hair ${p.hairstyle}\nF. CAMERA (MANDATORY COMPOSITION): ${p.camera_angle}; ${p.framing}. These shot-specific angle, distance and crop instructions take precedence over a generic face portrait or whole-garment presentation. Model reference portraits define identity, NOT camera framing. A hidden or cropped-out face does not change the model identity.\nPHOTOGRAPHIC RENDERING: ${photographicDirection(p.shot_type)}\nG. LIGHTING: ${p.lighting}\nH. PRESERVATION RULES: Preserve source garment color, weave, thickness, texture, cut, fit, length, neckline, sleeves, exact count and placement of buttons, zippers, pockets, logos, prints and seams. Do not invent unclear details. Mannequin references define drape ONLY; remove mannequin. Identity images define the person ONLY, never copy their clothes. Keep product unobstructed. Hair must not cover important neckline/shoulder details.\nI. NEGATIVE CONSTRAINTS: No different person, garment redesign, extra limbs, malformed hands, implausible mirror reflections, heavy retouching, duplicate compositions, text overlays, or watermarks.${p.shot_type==='MIRROR'?' Mirror shots must have plausible phone orientation and reflections; phone must not obscure garment.':''}\nSHOT: ${p.shot_type}; focus ${p.product_focus}. ${p.generation_prompt}\nCorrections from review/user: ${feedback}`;
 }

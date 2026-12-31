@@ -80,7 +80,7 @@ test('category coverage and legacy plans remain compatible with variation',()=>{
   for(let i=0;i<20;i++){
    const plans=planShots({...analysis,category},optionsSchema.parse({}),{seed:String(i),recent:old});
    const middle=plans.filter(p=>p.shot_type==='LIFESTYLE')[1];
-   assert.doesNotMatch(middle.pose,/앉|걸터/);assert.match(middle.framing,/Full-length/);
+   assert.doesNotMatch(middle.pose,/앉|걸터/);assert.match(middle.framing,category==='BOTTOM'?/Lower-body composition/:/Full-length/);
    assert.match(plans.filter(p=>p.shot_type==='MIRROR')[0].framing,/entire head, both feet and both shoes/);
   }
  }
@@ -148,6 +148,46 @@ test('Seoul street, shop and mirror prompts stay local to the selected scene',()
    assert.equal(reviewInstruction(p).includes('cloned bystanders'),i<6);
    if(i<3)assert.match(text,/storefront depth/);
    if(i>=3&&i<6)assert.match(text,/continuous floor lines/);
+  }
+ }
+});
+
+test('lifestyle 2 frames the product, with consistent pose, optics and review',()=>{
+ const crops={
+  TOP:/Upper-body composition.*mid-thigh.*entire hem/,
+  BOTTOM:/Lower-body composition.*above the waistband.*OUT of frame.*both shoes.*short skirts/,
+  OUTER:/short jacket.*entire coat hem/,
+  DRESS:/Full-length.*complete dress/,
+  SET:/Full-length.*every piece/,
+  OTHER:/body region where the referenced item is worn/,
+ };
+ for(const category of Object.keys(crops) as (keyof typeof crops)[]){
+  const item={...analysis,category};
+  const plans=planShots(item,optionsSchema.parse({}),{seed:'product'});
+  const middle=plans[1];
+  assert.equal(middle.lifestyle_product,category);
+  assert.match(middle.framing,crops[category]);
+  assert.match(middle.framing,/shop surroundings on both sides/);
+  assert.ok(plans.every((p,i)=>i===1||!p.lifestyle_product));
+  assert.match(reviewInstruction(middle),/wrong body region/);
+  for(const index of [0,2])assert.match(plans[index].framing,/Wide environmental full-length/);
+  for(const plan of plans){
+   const text=prompt({profile:'model',prompt:'identity'},item,plan,[]);
+   assert.match(text,/flagship high-resolution professional full-frame camera/);
+   if(plan.shot_type==='LIFESTYLE'){
+    assert.match(text,/35–50mm/);
+    assert.match(text,/gentle optical background defocus/);
+    assert.doesNotMatch(text,/smartphone|phone orientation/i);
+   }
+  }
+  if(category==='BOTTOM'){
+   assert.match(middle.camera_angle,/upper thigh level/);
+   assert.doesNotMatch(middle.camera_angle,/eye level/);
+   assert.doesNotMatch(middle.framing,/Full-length|or full body/i);
+   assert.match(middle.expression,/프레임 밖/);
+   assert.match(reviewInstruction(middle),/Reject a full-body or upper-body substitute/);
+   const other=planShots(item,optionsSchema.parse({}),{seed:'product',recent:plans})[1];
+   assert.notEqual(other.pose,middle.pose);
   }
  }
 });
