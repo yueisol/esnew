@@ -1,6 +1,8 @@
 import {spawn} from 'node:child_process';
 let stopping=false,worker,restartTimer;
 const failures=[];
+// Bound glibc allocator fragmentation across concurrent 4K Sharp operations.
+process.env.MALLOC_ARENA_MAX??='2';
 const web=spawn('node',['node_modules/next/dist/bin/next','start','--hostname','0.0.0.0','--port',process.env.PORT||'3000'],{stdio:'inherit'});
 web.on('spawn',()=>console.info(JSON.stringify({event:'web_started',pid:web.pid})));
 function startWorker(){

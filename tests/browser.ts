@@ -36,6 +36,10 @@ async function checkStop(page:Page){
   await page.locator('.'+panel+'-panel input[type=file]').first().setInputFiles({name:panel+'.png',mimeType:'image/png',buffer});
   await page.locator('.'+panel+'-panel .thumbs img').waitFor();
  }
+ await page.getByText('4K 원본 생성 · 2160 × 3840',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'4:5',exact:true}).click();
+ await page.getByText('2560 × 3200 생성 → 3072 × 3840 확대 저장',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'9:16',exact:true}).click();
  await page.locator('#notes').fill('원래 요청');
  await page.getByRole('button',{name:'AI 화보 생성하기'}).click();
  const stop=page.getByRole('button',{name:'생성 중지',exact:true});

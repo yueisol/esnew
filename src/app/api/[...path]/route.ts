@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {Readable} from 'node:stream';
 import {createReadStream} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {readFile,writeFile,unlink} from 'node:fs/promises';
+import {access,writeFile,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import JSZip from 'jszip';
@@ -71,8 +71,13 @@ async function handler(req:Request,context:{params:Promise<{path:string[]}>}){
  if(removal.blocked)return fail('촬영에 사용된 상품 사진과 생성 결과는 이 화면에서 삭제할 수 없습니다.',409);
  if(!removal.retained){try{await unlink(asset.path);}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')console.error('Unregistered image file cleanup failed');}}
  return json({ok:true,retained_for_jobs:removal.retained});}
- const linked=one<{job_id:string;plan:string}>('SELECT job_id,plan FROM shots WHERE image_id=?',id);const filename=linked?`PRODUCT_${linked.job_id.slice(0,8)}_${JSON.parse(linked.plan).shot_type}_${id.slice(0,8)}`:id;const fmt=new URL(req.url).searchParams.get('format');const bytes=await readFile(asset.path);const data=fmt==='jpg'?await sharp(bytes).jpeg({quality:95}).toBuffer():bytes;
- return new Response(new Uint8Array(data),{headers:{'Content-Type':fmt==='jpg'?'image/jpeg':asset.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...(fmt?{'Content-Disposition':`attachment; filename="${filename}.${fmt==='jpg'?'jpg':'png'}"`}:{})}});
+ const linked=one<{job_id:string;plan:string}>('SELECT job_id,plan FROM shots WHERE image_id=?',id);const filename=linked?`PRODUCT_${linked.job_id.slice(0,8)}_${JSON.parse(linked.plan).shot_type}_${id.slice(0,8)}`:id;
+ const params=new URL(req.url).searchParams;
+ const fmt=params.get('format');
+ const previewPath=asset.path+'.preview.jpg';
+ const preview=!fmt&&params.get('preview')==='1'&&(asset.role as string)==='result'&&await access(previewPath).then(()=>true,()=>false);
+ const source=fmt==='jpg'?sharp(asset.path).jpeg({quality:95}):createReadStream(preview?previewPath:asset.path);
+ return new Response(Readable.toWeb(source as Readable) as ReadableStream<Uint8Array>,{headers:{'Content-Type':preview||fmt==='jpg'?'image/jpeg':asset.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...(fmt?{'Content-Disposition':`attachment; filename="${filename}.${fmt==='jpg'?'jpg':'png'}"`}:{})}});
  }
  if(resource==='jobs'){
  if(id&&!one('SELECT id FROM jobs WHERE id=?',id))return fail('작업을 찾을 수 없습니다.',404);

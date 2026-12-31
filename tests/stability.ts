@@ -18,11 +18,11 @@ await checkpointResult({id:'saved',job_id:'j',revision:0},await sharp({create:{w
 run("INSERT INTO jobs(id,product_id,model_id,options,status,idempotency,snapshot) VALUES('halt','p','yoo-isol',?,'stopped','halt','{}')",JSON.stringify(options));
 run("INSERT INTO shots(id,job_id,plan,status,started_at) VALUES('late','halt',?,'stopped',?)",JSON.stringify(plans[0]),Date.now());
 await checkpointResult({id:'late',job_id:'halt',revision:0},await sharp({create:{width:128,height:192,channels:3,background:'#eee'}}).png().toBuffer());
-const worker=spawn('node',['--import','tsx','tests/mock-worker.ts'],{env:{...process.env,OPENAI_API_KEY:'test-only',TEST_STABILITY:'1',GENERATION_CONCURRENCY:'2',IMAGE_REQUEST_TIMEOUT_MS:'3000'},stdio:'pipe'});
+const worker=spawn('node',['--import','tsx','tests/mock-worker.ts'],{env:{...process.env,OPENAI_API_KEY:'test-only',TEST_STABILITY:'1',GENERATION_CONCURRENCY:'2',IMAGE_REQUEST_TIMEOUT_MS:'12000'},stdio:'pipe'});
 let stderr='';worker.stderr?.on('data',d=>{stderr+=d;});
 try{
  let refilled=false;
- for(let i=0;i<150;i++){
+ for(let i=0;i<400;i++){
   const slow=one<{status:string}>('SELECT status FROM shots WHERE id=?','slow');
   const last=one<{image_id:string|null}>('SELECT image_id FROM shots WHERE id=?','last');
   if(slow?.status==='generating'&&last?.image_id)refilled=true;

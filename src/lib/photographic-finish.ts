@@ -20,11 +20,14 @@ export function applyFineGrain(pixels:Buffer,seed:string,shotType:string):void {
  }
 }
 export async function renderPhotographicFinish(source:string,destination:string,width:number,height:number,seed:string,shotType:string){
- // Bound decoding to final size; raw working buffer is at most width*height*4 bytes.
- const {data,info}=await sharp(source).rotate().resize(width,height,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ // Only enlarge a matching composition. Older checkpoints with a different
+ // aspect ratio retain their entire frame and neutral padding.
+ const meta=await sharp(source).metadata();
+ const matches=meta.width*height===meta.height*width;
+ const {data,info}=await sharp(source).rotate().resize(width,height,{fit:'inside',withoutEnlargement:!matches,kernel:sharp.kernel.lanczos3}).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
  applyFineGrain(data,seed,shotType);
  const left=Math.floor((width-info.width)/2),top=Math.floor((height-info.height)/2);
  await sharp(data,{raw:{width:info.width,height:info.height,channels:4}})
   .extend({left,right:width-info.width-left,top,bottom:height-info.height-top,background:'#f4f3f1'})
-  .png().toFile(destination);
+  .png({compressionLevel:3}).toFile(destination);
 }

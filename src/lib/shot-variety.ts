@@ -110,16 +110,39 @@ export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string
   generation_prompt:plan.generation_prompt+' Follow this specific physical action and composition. Use a centered straight standing portrait only when explicitly required by the shot plan. Do not copy the pose or camera crop from the identity reference images. Keep hands and props clear of the garment, preserve fit and all mandatory coverage. For detail crops, apply only actions relevant to the product region; do not bring excluded face or body parts into view.',
  };
 }
-export function lifestyleScenes(cozy:boolean,seed:string):string[]{
- return pick(cozy?[
-  ['따뜻한 자연광 카페 앞 보행 공간','차분한 쇼룸 창가','넓은 실내 계단과 복도'],
-  ['밝은 갤러리 입구','미니멀한 갤러리 휴식 공간','긴 갤러리 복도'],
-  ['차분한 실내 아트리움','자연광 실내 라운지','넓은 실내 회랑'],
-  ['모던한 쇼룸 입구','정돈된 쇼룸 창가 공간','넓은 쇼룸 통로'],
- ]:[
-  ['밝은 도심 카페 거리','모던한 건물 외벽','넓은 자연광 테라스'],
-  ['밝은 중정 보행로','중정 옆 그늘진 벽','넓은 중정 산책길'],
-  ['미니멀한 건물 앞 광장','건물 입구의 자연광 공간','건물 뒤편의 넓은 보행로'],
-  ['차분한 도시 골목 입구','쇼룸 바깥 그늘진 공간','넓은 야외 보행 통로'],
- ],seed,'location-family');
+
+const districts=[
+ {
+  name:'홍대',match:/홍대|홍익대|hongdae/i,
+  street:'홍대 걷고싶은거리 옆 상권, 폭이 다른 저층 상가와 반지하 음반점 입구, 보도블록을 따라 드문드문 오가는 쇼핑객',
+  shop:'홍대 독립 음반 매장 안쪽, 낮은 원목 레코드 진열대와 길가 통창, 사용감 있는 청음 헤드폰',
+  reverse:'홍대 로드숍 골목, 접힌 천막과 손때 묻은 금속 출입문, 맞은편 편집숍 유리에 비치는 행인',
+  mirror:'홍대 빈티지 의류 매장 피팅 공간, 주름진 캔버스 커튼과 높낮이가 다른 행거, 작은 금속 옷걸이 고리',
+ },
+ {
+  name:'성수',match:/성수|seongsu/i,
+  street:'성수 연무장길 상권, 붉은 벽돌 공장을 개조한 편집숍과 남아 있는 철제 셔터, 건너편 카페 앞 손님 몇 명',
+  shop:'성수 공장 개조 로스터리 안, 철제 창틀로 들어오는 빛과 오래된 콘크리트 바닥, 바 뒤로 쌓은 잔과 커피 머신',
+  reverse:'성수 수제화 거리의 낮은 공방과 유리 쇼윈도, 보수한 아스팔트와 얕은 배수로를 따라 이어지는 보행 동선',
+  mirror:'성수 디자이너 편집숍 안쪽, 노출 기둥 옆의 철제 프레임 거울과 간격이 고르지 않은 금속 옷걸이, 낮은 신발 진열대',
+ },
+ {
+  name:'종로',match:/종로|익선동|서촌|jongno/i,
+  street:'종로 익선동 상가 골목, 낮은 한옥 처마 아래 작은 유리 점포와 낡은 돌 문턱, 안쪽으로 지나가는 손님들',
+  shop:'종로 서촌 독립 서점 안, 창가의 낮은 책 매대와 색이 바랜 나무 선반, 한쪽에 가지런히 쌓인 포장지',
+  reverse:'종로 인사동 골목 어귀, 세월이 묻은 석재 포장과 작은 공예점, 멀리 현대식 상가가 보이는 오후의 보행로',
+  mirror:'종로 서촌의 작은 한옥 의류 매장, 짙은 나무 기둥 사이 전신거울과 면 커튼, 창호 너머 마당의 확산광',
+ },
+];
+
+export function seoulScenes(seed:string,notes:string,recent:Plan[]){
+ const requested=districts.filter(d=>d.match.test(notes));
+ const previous=recent.find(p=>p.shot_type==='LIFESTYLE')?.scene;
+ const pool=requested.length?requested:districts;
+ const start=pick(pool.filter(d=>pool.length===1||!previous?.startsWith(d.name)),seed,'district');
+ const at=(i:number)=>pool[(pool.indexOf(start)+i)%pool.length];
+ return {
+  lifestyle:[at(0).street,at(1).shop,at(2).reverse],
+  mirror:[0,1,2].map(i=>at(i).mirror),
+ };
 }

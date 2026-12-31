@@ -22,3 +22,16 @@ export function photographicDirection(type:string){
   :'A location fashion photograph by a working photographer, with natural 35–50mm-equivalent perspective and moderate depth of field. Keep the wider environmental framing when requested; background objects remain believable, not melted into excessive bokeh.';
  return `${camera} ${focusDirection(type)} Follow the mandatory shot angle and crop. Let the model hold a relaxed, believable weight distribution and subtle expression, without changing facial features or body proportions. Keep natural skin microtexture and soft tonal variation at a realistic viewing scale; no porcelain/wax skin, airbrushing, plastic shine, enlarged pores, invented freckles/moles or changed skin tone. Preserve real individual hair strands and the source garment's weave, stitching and folds. No CGI gloss, HDR tone mapping, oversaturation, sharpening halos, uniformly razor-sharp edges, artificial skin glow or synthetic background blur. Use minimal photographic retouching, faithful product color and a very faint fine luminance sensor texture. Never use coarse film grain, chroma speckles, scratches, haze, heavy vintage grading, an out-of-focus product or fake fabric texture. A subtle grain finish is added by the server, so do not bake pronounced grain into the image. ${photographicLighting(type)}`;
 }
+
+export function locationDirection(type:string){
+ if(type!=='LIFESTYLE'&&type!=='MIRROR')return '';
+ const setting=type==='MIRROR'
+  ? 'Photograph a real fitting area in use. Reflect only what the mirror can see behind the subject, with correct occlusion, reversed details, a single phone and continuous floor lines. Keep other customers out of the fitting area.'
+  : 'On the street, show a few distant, irregularly spaced passersby in natural motion, storefront depth, curb wear and modest reflections. Inside a shop, use plausible customer circulation, useful merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights.';
+ return `LOCATION REALISM: Photograph one believable everyday Seoul location matching the specified scene. A specific user location takes priority over the default neighborhood. ${setting} Keep one horizon, consistent scale and perspective, grounded feet, contact shadows and the same light direction and color spill on clothing and surroundings. Keep the main silhouette clear. Let incidental signage be small, oblique or naturally occluded; use plausible Korean lettering only where legible. Avoid prominent brands, gibberish, repeated people, cloned props, immaculate CGI sets, tourist montages and pasted-in backgrounds. Fill the frame edge to edge.`;
+}
+
+export function reviewLocation(type:string){
+ if(type!=='LIFESTYLE'&&type!=='MIRROR')return '';
+ return 'Check the planned location for credible local architecture, shop layout, scale, shadows and reflections. Flag cloned bystanders, prominent garbled signage or a pasted-in subject. Do not require readable text or proof of a real business address.';
+}

@@ -132,3 +132,22 @@ test('generation and review share distance-aware focus for each kind of shot',()
   }
  }
 });
+
+test('Seoul street, shop and mirror prompts stay local to the selected scene',()=>{
+ const first=planShots(analysis,optionsSchema.parse({}),{seed:'first'});
+ const next=planShots(analysis,optionsSchema.parse({}),{seed:'first',recent:first});
+ assert.notEqual(first[0].scene,next[0].scene);
+ assert.equal(new Set(first.slice(0,3).map(p=>p.scene.split(' ')[0])).size,3);
+ for(const area of ['홍대','성수','종로']){
+  const plans=planShots(analysis,optionsSchema.parse({notes:area+'에서 촬영'}));
+  assert.ok(plans.slice(0,6).every(p=>p.scene.startsWith(area)));
+  assert.match(plans[1].scene,/매장 안|로스터리 안|서점 안/);
+  for(const [i,p] of plans.entries()){
+   const text=prompt({profile:'model',prompt:'same'},analysis,p,[]);
+   assert.equal(text.includes('LOCATION REALISM'),i<6);
+   assert.equal(reviewInstruction(p).includes('cloned bystanders'),i<6);
+   if(i<3)assert.match(text,/storefront depth/);
+   if(i>=3&&i<6)assert.match(text,/continuous floor lines/);
+  }
+ }
+});

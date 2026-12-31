@@ -31,14 +31,14 @@ try{
  assert.deepEqual((await json('models')).find((m:{id:string})=>m.id==='yoo-isol').assets.map((a:{id:string})=>a.id),[replacement.id]);
  assert.equal((await req('assets/'+uploaded.find(a=>a.role==='cutout').id,'DELETE')).status,409,'Used product images stay protected');
  worker=spawn('node',['--import','tsx','tests/mock-worker.ts'],{env,stdio:'pipe'});worker.stderr?.on('data',d=>process.stderr.write(d));
- async function complete(id:string){for(let i=0;i<120;i++){const j=await json('jobs/'+id);if(j.status==='done')return j;if(j.status==='failed'||j.status==='partial')throw new Error(JSON.stringify(j));await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out');}
- let advanced=false;for(let i=0;i<35;i++){const pending=await json('jobs/'+jobs[0].id);if(pending.shots.filter((s:{image_id:string|null})=>s.image_id).length>=3){assert.equal(pending.shots.filter((s:{status:string})=>s.status==='done').length,0);advanced=true;break;}await new Promise(r=>setTimeout(r,200));}assert.ok(advanced,'Generation must progress past the first pair while review is still delayed');
+ async function complete(id:string){for(let i=0;i<600;i++){const j=await json('jobs/'+id);if(j.status==='done')return j;if(j.status==='failed'||j.status==='partial')throw new Error(JSON.stringify(j));await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out');}
+ let advanced=false;for(let i=0;i<75;i++){const pending=await json('jobs/'+jobs[0].id);if(pending.shots.filter((s:{image_id:string|null})=>s.image_id).length>=3){assert.equal(pending.shots.filter((s:{status:string})=>s.status==='done').length,0);advanced=true;break;}await new Promise(r=>setTimeout(r,200));}assert.ok(advanced,'Generation must progress past the first pair while review is still delayed');
  let job=await complete(jobs[0].id);assert.equal(job.shots.length,11);assert.equal(JSON.parse(job.options).count,11);assert.ok(job.shots.every((s:{status:string})=>s.status==='done'));
  assert.equal((await req('assets/'+job.shots[0].image_id,'DELETE')).status,409,'Generated results stay protected');
  const oldIds=job.shots.map((s:{image_id:string})=>s.image_id);await json(`shots/${job.shots[0].id}/retry`,'POST',{feedback:'손 수정'});job=await complete(job.id);assert.notEqual(job.shots[0].image_id,oldIds[0]);assert.deepEqual(job.shots.slice(1).map((s:{image_id:string})=>s.image_id),oldIds.slice(1));
  await json(`shots/${job.shots[0].id}/approve`,'POST',{});assert.equal((await json('jobs/'+job.id)).shots[0].approved,1);
  const zip=await req('jobs/'+job.id+'/zip');assert.equal(Object.keys((await JSZip.loadAsync(await zip.arrayBuffer())).files).length,11);
- const image=await req('assets/'+job.shots[0].image_id+'?format=jpg');assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width,1152);
+ const image=await req('assets/'+job.shots[0].image_id+'?format=jpg');assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width,2880);
  const batchStore=new DatabaseSync(path.join(dir,'studio.sqlite'));
  const unchanged=job.shots.slice(1).map((s:{image_id:string})=>s.image_id);
  batchStore.prepare("UPDATE shots SET status='failed',error='test transient failure' WHERE id=?").run(job.shots[0].id);
@@ -73,7 +73,7 @@ try{
  const stop=(id:string)=>json('jobs/'+id+'/stop','POST');
  const log=()=>readFile(path.join(dir,'stop.log'),'utf8').catch(()=>'');
  async function waitForEvent(event:string){
-  for(let i=0;i<120;i++){
+  for(let i=0;i<400;i++){
    if((await log()).includes(event+'\n'))return;
    await new Promise(r=>setTimeout(r,50));
   }
@@ -107,7 +107,13 @@ try{
  assert.ok(stopped.shots.every((s:{status:string})=>s.status==='stopped'));
  const finished=stopped.shots.filter((s:{image_id:string|null})=>s.image_id);
  assert.equal(finished.length,1);
- assert.equal((await req('assets/'+finished[0].image_id+'?format=png')).status,200);
+ const preview=await req('assets/'+finished[0].image_id+'?preview=1');
+ assert.equal(preview.headers.get('content-type'),'image/jpeg');
+ assert.equal((await sharp(Buffer.from(await preview.arrayBuffer())).metadata()).height,960);
+ const png=await req('assets/'+finished[0].image_id+'?format=png');
+ assert.equal(png.status,200);
+ const meta=await sharp(Buffer.from(await png.arrayBuffer())).metadata();
+ assert.deepEqual([meta.width,meta.height],[2160,3840]);
  assert.equal(Object.keys((await JSZip.loadAsync(await (await req('jobs/'+stoppedId+'/zip')).arrayBuffer())).files).length,1);
  assert.equal((await req('shots/'+finished[0].id+'/retry','POST',{})).status,409);
  for(const action of ['retry','retry-failed'])assert.equal((await req('jobs/'+stoppedId+'/'+action,'POST')).status,409);

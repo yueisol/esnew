@@ -55,7 +55,7 @@ async function work(shot:Shot){
   const snapshot=JSON.parse(job.snapshot) as {model:{profile:string;prompt:string};assets:Asset[]};
   const analysis=JSON.parse(one<{analysis:string}>('SELECT analysis FROM products WHERE id=?',job.product_id)!.analysis) as Analysis;
   const plan=JSON.parse(shot.plan) as Plan;const options=JSON.parse(job.options) as Options;const refs=references(snapshot.assets);
-  if(!await hasCheckpoint(shot))await checkpointResult(shot,await withJobControl(job.id,c=>edit(prompt(snapshot.model,analysis,plan,refs,shot.feedback),refs,options.ratio==='1:1',c)));
+  if(!await hasCheckpoint(shot))await checkpointResult(shot,await withJobControl(job.id,c=>edit(prompt(snapshot.model,analysis,plan,refs,shot.feedback),refs,options.ratio,c)));
   await finishResult(shot,options);
   console.info(JSON.stringify({event:'image_saved',shot_id:shot.id,rss_mb:Math.round(process.memoryUsage().rss/1048576)}));
  }catch(e){
