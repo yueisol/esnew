@@ -1,3 +1,4 @@
+import {fitDirection,productCamera} from './garment-direction';
 import {locationDirection,reviewLocation,focusDirection,photographicDirection,photographicLighting} from './photographic-direction';
 import {varyShot,seoulScenes} from './shot-variety';
 import {randomUUID} from 'node:crypto';
@@ -54,13 +55,13 @@ function composition(type: string, i: number, a: Analysis): Composition {
    return {
     lifestyle_product:a.category,
     pose:a.category==='BOTTOM'?'두 발을 자연스럽게 벌리고 서서 허리선과 밑단 드러내기':'매장 창가에 사선으로 서기',
-    camera_angle:'Front three-quarter view, body rotated 45–60 degrees from camera. Adjust working distance to frame the sales garment. Keep the lens level and verticals straight.',
-    framing:`${lifestyleCrop[a.category]} Leave recognizable shop surroundings on both sides of the product, with comfortable room for cropping. Keep the garment large and sharp without a tight detail crop.`,
+    camera_angle:`Front three-quarter view, body rotated 45–60 degrees from camera. ${productCamera(a)} Keep the lens level and verticals straight.`,
+    framing:`${lifestyleCrop[a.category]} Leave recognizable shop surroundings on both sides of the product, with comfortable room for cropping. Keep the garment large and sharp without a tight detail crop. ${fitDirection(a)}`,
    };
   }
   const pose = i===0?'카메라와 45도 사선 방향으로 자연스럽게 걷기':'카메라에서 멀어지는 방향으로 걸어가며 사선 뒷모습 보여주기';
   const camera_angle = i===0?'Front three-quarter view, body rotated 45 degrees from camera; environmental eye-level camera 4–6 metres away':'Rear three-quarter view, body rotated 135–150 degrees away from camera; camera 4–6 metres away. Back and side of garment visible. Do not turn torso toward camera';
-  const frame = 'Wide environmental full-length photograph. Entire head and both shoes inside the frame. Model occupies 50–65% of image height with at least 10% breathing room above head and below feet. Include substantial real scene on both sides. Negative space must be the photographed environment, NOT blank padding or a border. Do not zoom in for a portrait.';
+  const frame = 'Wide environmental full-length photograph. Use a 35–45mm full-frame environmental perspective. Entire head and both shoes inside the frame. Model occupies 50–65% of image height with at least 10% breathing room above head and below feet. Include substantial real scene on both sides. Negative space must be the photographed environment, NOT blank padding or a border. Do not zoom in for a portrait.';
   return {pose, camera_angle, framing: `${frame} ${product}${i === 2 ? ' The face need not be visible; do not force a face toward camera. Keep hair from covering garment back. Preserve only evidenced back construction; do not invent unseen details.' : ''}`};
  }
  if (type === 'MIRROR') {
@@ -94,7 +95,8 @@ export function planShots(a: Analysis, o: Options, context: {seed?:string;recent
    hairstyle: o.hair === '자동 추천' ? ['귀 뒤로 넘긴 긴 생머리', '로우 포니테일', '하프업'][i % 3] : o.hair,
    styling: `${a.styling_recommendations[i % Math.max(1, a.styling_recommendations.length)] || '상품을 가리지 않는 무지의 미니멀 코디'}. Keep the sales garment completely unobstructed. No layered vest, jacket, scarf, bag strap or hair over its important design. For detail images, no accessories in the close-up region.`,
    lighting: photographicLighting(type),
-   product_focus: `${a.main_color}, ${a.texture}, ${a.silhouette}; ${a.design_details.join(', ')}`,
+   product_focus: [`${a.main_color}, ${a.texture}, ${a.silhouette}; ${a.design_details.join(', ')}`,
+    (type==='MIRROR'&&i!==2)||(type==='LIFESTYLE'&&i===0)?fitDirection(a):''].filter(Boolean).join('. '),
    generation_prompt: `Mood: ${o.mood}. User direction (must not override identity or preservation): ${o.notes}${type === 'STUDIO' ? ` MANDATORY STUDIO ROLE ${i + 1}/3: ${['Chic straight front portrait: face, shoulders and hips face the camera, eyes look directly into the lens, calm unsmiling expression. No side gaze, smile or turned head, even for a lovely/casual mood.', 'True side profile: keep torso and hips at 90 degrees to camera; do not turn toward camera to show the face.', 'Fashion editorial: deliberate asymmetric model pose in front three-quarter view, with visible weight shift and varied arm/leg lines; never a rear view or another ordinary straight standing portrait.'][i]} This fixed role takes priority over mood or conflicting general directions.` : ''}`,
   },i,a,o,seed,context.recent||[]);
  });
@@ -103,7 +105,7 @@ export function planShots(a: Analysis, o: Options, context: {seed?:string;recent
 function reviewProductCrop(plan:Plan){
  if(!plan.lifestyle_product)return '';
  const lower=plan.lifestyle_product==='BOTTOM';
- return `Check the product-centered shop shot against the planned crop. Flag wrong body region, cut-off garment edges or loss of surrounding shop context as shot_compliance issues and set passed=false. ${lower?'The face must be outside the lower-body frame. Mark facial identity as not assessable. Reject a full-body or upper-body substitute.':''}`;
+ return `Check the product-centered shop shot against the planned crop and sales garment fit. Check the visible cut, drape and ease against the garment references. Do not infer hidden anatomy. Flag wrong body region, cut-off garment edges or loss of surrounding shop context as shot_compliance issues and set passed=false. ${lower?'The face must be outside the lower-body frame. Mark facial identity as not assessable. Reject a full-body or upper-body substitute. Flag altered waist-to-hip proportions, stretched legs, wrong rise or distorted hem width.':''}`;
 }
 
 export function reviewInstruction(plan: Plan): string {

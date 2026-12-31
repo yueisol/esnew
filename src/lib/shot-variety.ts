@@ -1,14 +1,18 @@
+import {garmentKind} from './garment-direction';
 import {createHash} from 'node:crypto';
 import type {Analysis,Options,Plan} from './schema';
-type Variant={pose:string;setting?:string;seated?:boolean};
+type Variant={pose:string;setting?:string;seated?:boolean;crossed?:boolean};
 const variants:Record<string,Variant[]>={
  LIFESTYLE_0:[
   {pose:'한 발을 앞으로 내딛는 순간, 양팔은 자연스럽게 서로 다른 높이로 움직이기'},
   {pose:'걷다가 잠깐 멈춰 뒤쪽 다리에 체중을 싣고 팔을 편안히 내리기'},
-  {pose:'발목을 가볍게 교차해 서고 한 손만 귀 옆 잔머리를 정리하기'},
+  {pose:'발목을 가볍게 교차해 서고 한 손만 귀 옆 잔머리를 정리하기',crossed:true},
   {pose:'한 발을 낮은 계단에 올려 쉬며 옷의 앞면을 가리지 않고 팔을 내리기',setting:'낮고 넓은 계단 한 칸을 포함한 보행 공간'},
   {pose:'느린 걸음으로 옆을 지나가면서 시선만 먼 곳으로 두기'},
   {pose:'기둥에 어깨 끝만 살짝 기대고 앞발을 가볍게 뻗기',setting:'자연스러운 보행 동선 옆 기둥'},
+  {pose:'벽 모서리에서 반 걸음 나와 한쪽 어깨만 편히 내리고 길 건너를 바라보기',setting:'밝은 타일 외벽 끝에서 보도가 깊게 이어지는 건물 모서리'},
+  {pose:'신호를 기다리다 옆으로 발을 옮기며 한 손으로 귀 뒤 머리만 정리하기',setting:'보행 신호가 있는 길 안쪽의 평평한 인도'},
+  {pose:'상점 문을 나와 잠깐 멈춘 순간, 양손을 옷 바깥으로 가볍게 벌리고 뒷발로 균형 잡기',setting:'골목을 희미하게 반사하는 상점 유리 출입문'},
  ],
  LIFESTYLE_1:[
   {pose:'창틀 옆에 서서 한 손을 몸 바깥쪽 창틀에 살짝 얹고 시선을 내리기',setting:'몸 옆으로 낮은 창틀이 있는 창가'},
@@ -25,6 +29,32 @@ const variants:Record<string,Variant[]>={
   {pose:'한쪽 발끝만 살짝 바깥으로 돌리고 양손은 허리선과 주머니에서 떨어뜨리기'},
   {pose:'체중을 한쪽으로 옮긴 채 반대쪽 무릎의 힘을 살짝 빼고 옷의 흐름 보여주기'},
  ],
+ LIFESTYLE_1_SHORT:[
+  {pose:'한 발을 반 보 옆으로 옮기고 양손은 옆선에서 띄워 두 바짓단과 허리선을 드러내기'},
+  {pose:'양발 간격을 좁게 두고 앞 무릎만 살짝 이완해 자연스러운 밑단 여유 보여주기'},
+  {pose:'양발을 앞뒤로 조금 벌리고 뒷발에 무게를 실어 옆선과 밑위 보여주기'},
+  {pose:'매장 안으로 돌아서려는 순간 발끝만 돌리고 골반은 중립으로 두어 양쪽 끝단 보여주기'},
+ ],
+ LIFESTYLE_1_LONG:[
+  {pose:'한 발을 대각선으로 내디뎌 두 바짓단 사이로 매장 바닥이 조금 보이게 걷기'},
+  {pose:'창가에서 양발을 나란히 두고 두 바짓단이 신발 위로 자연스럽게 떨어지도록 멈추기',setting:'창에서 들어오는 측광과 바닥의 은은한 반사'},
+  {pose:'뒤꿈치 하나만 살짝 든 채 무릎을 펴서 양쪽 원단의 서로 다른 주름 보여주기'},
+  {pose:'옆으로 반 걸음 이동 후 한쪽 발끝만 바깥으로 돌려 바지의 통과 밑단 비교하기'},
+ ],
+ LIFESTYLE_1_SLEEVE:[
+  {pose:'한쪽 팔꿈치만 살짝 굽혀 양 소매의 길이와 주름을 다르게 보이게 하기'},
+  {pose:'진열대 옆에서 한 손끝만 선반 끝에 얹고 반대팔은 몸에서 살짝 떨어뜨리기',setting:'몸 옆 낮은 나무 진열대'},
+  {pose:'유리문을 한 손으로 열다 잠시 멈추고 반대쪽 어깨와 팔의 긴장 풀기',setting:'세로 손잡이와 실내 조명이 약하게 반사되는 유리문'},
+  {pose:'양팔을 가볍게 벌린 채 걸음을 멈추고 어깨를 낮춰 밑단이 몸 위에 자연스럽게 얹히도록 두기'},
+  {pose:'창가 스툴 끝에 앉아 등을 곧게 펴고 양손을 좌면 옆으로 내려 소매와 밑단 드러내기',setting:'창가의 높은 원목 스툴',seated:true},
+ ],
+ LIFESTYLE_1_NECK:[
+  {pose:'한 손으로 머리카락을 어깨 뒤로 넘기고 턱을 살짝 들어 목선 전체 보여주기'},
+  {pose:'진열품 쪽으로 시선만 옮기고 양손은 몸 바깥으로 내려 어깨선과 넥라인 드러내기'},
+  {pose:'한쪽 손끝을 옆 창틀에 얹고 얼굴을 창 쪽으로 가볍게 돌려 목둘레와 짜임 보여주기',setting:'확산광이 들어오는 낮은 창틀'},
+  {pose:'몸 바깥쪽 손으로 세로 문손잡이를 가볍게 잡고 양쪽 어깨는 자연스럽게 펴기',setting:'나무 손잡이가 달린 매장 유리문'},
+  {pose:'벤치 끝에 걸터앉아 어깨를 열고 한 손은 좌면 옆, 다른 손은 무릎 바깥쪽에 두기',setting:'벽 옆의 낮은 원목 벤치',seated:true},
+ ],
  LIFESTYLE_2:[
   {pose:'몸은 사선 후면을 유지하며 카메라에서 멀어지는 짧은 걸음을 내딛기'},
   {pose:'사선 후면으로 멈춰 서서 한쪽 발끝만 옆으로 두기, 뒤돌아보지 않기'},
@@ -32,13 +62,15 @@ const variants:Record<string,Variant[]>={
   {pose:'사선 후면으로 서서 몸 옆 난간에 한 손끝만 가볍게 대기',setting:'옷을 가리지 않는 낮은 난간'},
   {pose:'사선 후면으로 천천히 걷다가 멈춘 순간, 양팔은 자연스럽게 비대칭으로 내리기'},
   {pose:'사선 후면으로 한 발에 체중을 싣고 다른 발을 뒤로 짧게 빼기, 머리는 정면 진행 방향 유지'},
+  {pose:'쇼윈도를 따라 걷다 고개만 가볍게 옆으로 돌리고 등판과 밑단을 그대로 드러내기',setting:'측면에 길게 이어지는 쇼윈도'},
+  {pose:'건물 모퉁이에서 다음 걸음을 내딛기 직전 양팔을 몸통과 떨어뜨리고 등판을 카메라 쪽에 유지하기',setting:'그늘에서 햇빛으로 이어지는 모퉁이'},
  ],
  MIRROR_0:[
   {pose:'정면 전신 거울 앞에서 한 발을 앞으로 두고 빈손은 몸 옆으로 내리기'},
   {pose:'정면 전신 거울 앞에서 양발을 골반 너비로 두고 빈손만 귀 옆에 살짝 대기'},
   {pose:'정면 전신 거울 앞에서 한 발끝을 옆으로 뻗고 어깨는 편안히 유지하기'},
   {pose:'정면 전신 거울 앞에서 한쪽 뒤꿈치를 가볍게 들고 빈손은 몸 바깥으로 내리기'},
-  {pose:'정면 전신 거울 앞에서 발목만 느슨하게 교차하고 상체는 곧게 서기'},
+  {pose:'정면 전신 거울 앞에서 발목만 느슨하게 교차하고 상체는 곧게 서기',crossed:true},
   {pose:'정면 전신 거울 앞에서 짧은 걸음을 멈춘 순간을 촬영하고 빈손은 자연스럽게 내리기'},
  ],
  MIRROR_1:[
@@ -52,7 +84,7 @@ const variants:Record<string,Variant[]>={
  MIRROR_2:[
   {pose:'거울 앞 낮은 스툴에 사선으로 앉아 두 발을 바닥에 두고 빈손은 몸 옆 좌면에 놓기',setting:'팔걸이 없는 낮은 스툴'},
   {pose:'거울 앞 벤치 끝에 사선으로 앉아 한 발만 앞으로 빼고 등을 곧게 유지하기',setting:'낮은 미니멀 벤치'},
-  {pose:'거울 앞 의자 끝에 사선으로 앉아 발목을 느슨하게 교차하고 빈손은 옆으로 내리기',setting:'팔걸이 없는 의자'},
+  {pose:'거울 앞 의자 끝에 사선으로 앉아 발목을 느슨하게 교차하고 빈손은 옆으로 내리기',setting:'팔걸이 없는 의자',crossed:true},
   {pose:'거울 앞 높은 스툴에 사선으로 걸터앉고 발은 낮은 발판에 나란히 놓기',setting:'발판 있는 높은 스툴'},
   {pose:'거울 앞 벤치에 사선으로 앉아 몸을 조금 앞으로 기울이되 판매 상품을 접어 가리지 않기',setting:'넓은 벤치'},
   {pose:'거울 앞 의자에 사선으로 앉아 한 발끝을 옆으로 두고 빈손은 몸 바깥쪽으로 내리기',setting:'단순한 등받이 의자'},
@@ -60,7 +92,7 @@ const variants:Record<string,Variant[]>={
  STUDIO_0:[
   {pose:'정면으로 서서 한 발만 반 걸음 앞으로 두고 팔을 자연스럽게 내리기'},
   {pose:'정면으로 서서 양발을 골반 너비로 벌리고 양팔을 편하게 내리기'},
-  {pose:'정면을 유지한 채 발목만 느슨하게 교차하고 어깨를 편안히 내리기'},
+  {pose:'정면을 유지한 채 발목만 느슨하게 교차하고 어깨를 편안히 내리기',crossed:true},
   {pose:'정면으로 한쪽 다리에 체중을 싣되 골반과 어깨는 카메라와 평행하게 유지하기'},
   {pose:'정면으로 서서 한쪽 무릎만 부드럽게 이완하고 양손은 허벅지 바깥에 내리기'},
   {pose:'정면으로 서서 한 발끝만 옆으로 살짝 두고 팔은 몸 옆에서 편안하게 펴기'},
@@ -98,8 +130,16 @@ function rank(seed:string,key:string){return createHash('sha256').update(seed+'|
 function pick<T>(items:T[],seed:string,key:string){return items[rank(seed,key)%items.length];}
 export function varyShot(plan:Plan,index:number,a:Analysis,o:Options,seed:string,recent:Plan[]):Plan{
  const lower=plan.lifestyle_product==='BOTTOM';
- const slot=lower?'LIFESTYLE_1_BOTTOM':`${plan.shot_type}_${index}`;
- const choices=variants[slot].map((v,n)=>({...v,id:`${slot}:${n}`})).filter(v=>!v.seated||(!['BOTTOM','DRESS'].includes(a.category)&&(!plan.lifestyle_product||a.category==='TOP')));
+ const kind=plan.lifestyle_product?garmentKind(a):'other';
+ const middleSlots:Partial<Record<ReturnType<typeof garmentKind>,string>>={
+  short:'SHORT',wide:'LONG',soft:'LONG',sweatshirt:'SLEEVE',shearling:'SLEEVE',
+  vneck:'NECK',round:'NECK',knit:'NECK',
+ };
+ const group=middleSlots[kind]||(lower?'BOTTOM':'');
+ const slot=plan.lifestyle_product&&group?`LIFESTYLE_1_${group}`:`${plan.shot_type}_${index}`;
+ const choices=variants[slot].map((v,n)=>({...v,id:`${slot}:${n}`}))
+  .filter(v=>!v.crossed||a.category!=='BOTTOM')
+  .filter(v=>!v.seated||(!['BOTTOM','DRESS'].includes(a.category)&&(!plan.lifestyle_product||a.category==='TOP')));
  const previous=recent.find(p=>typeof p.variation_id==='string'&&p.variation_id.startsWith(slot+':'))?.variation_id;
  const eligible=choices.filter(v=>v.id!==previous);
  const frequency=(id:string)=>recent.filter(p=>p.variation_id===id).length;
@@ -150,8 +190,18 @@ export function seoulScenes(seed:string,notes:string,recent:Plan[]){
  const pool=requested.length?requested:districts;
  const start=pick(pool.filter(d=>pool.length===1||!previous?.startsWith(d.name)),seed,'district');
  const at=(i:number)=>pool[(pool.indexOf(start)+i)%pool.length];
+ const streetLight=pick([
+  '외벽의 그늘과 길 맞은편에서 돌아오는 부드러운 반사광',
+  '흐린 날의 열린 그늘과 멀리 낮아지는 건물 대비',
+  '오후 측광에 드러나는 보도 이음새와 건물 그림자',
+ ],seed,'street-light');
+ const shopDepth=pick([
+  '유리문 너머 거리 반사와 안쪽 선반의 따뜻한 조명이 겹쳐 보임',
+  '측면 창의 확산광과 손때 묻은 문틀, 깊이가 다른 진열물',
+  '문 옆의 여백 뒤로 실제 동선이 이어지며 바닥에는 희미한 반사광',
+ ],seed,'shop-depth');
  return {
-  lifestyle:[at(0).street,at(1).shop,at(2).reverse],
+  lifestyle:[at(0).street+' · '+streetLight,at(1).shop+' · '+shopDepth,at(2).reverse],
   mirror:[0,1,2].map(i=>at(i).mirror),
  };
 }

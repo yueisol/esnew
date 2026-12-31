@@ -191,3 +191,45 @@ test('lifestyle 2 frames the product, with consistent pose, optics and review',(
   }
  }
 });
+
+test('fit, camera and action respond to the garment rather than suggested styling',()=>{
+ const cases:[Partial<typeof analysis>,string,RegExp,RegExp][]=[
+  [{subcategory:'루즈핏 맨투맨'},'SLEEVE',/sleeve volume/,/45–50mm/],
+  [{category:'BOTTOM',subcategory:'모직 밴딩 팬츠'},'LONG',/relaxed waistband/,/40–45mm/],
+  [{category:'BOTTOM',subcategory:'숏 팬츠',waistline:'로우라이즈',design_details:['골반 패드']},'SHORT',/leg openings.*low rise.*padded garment/,/50mm.*upper thighs/],
+  [{category:'BOTTOM',subcategory:'겨울 데님 팬츠',fit:'와이드'},'LONG',/width of each leg/,/40–45mm/],
+  [{subcategory:'헤어리 니트',neckline:'딥 브이넥'},'NECK',/lowest point of the V/,/45–50mm/],
+  [{subcategory:'라운드 니트'},'NECK',/complete round neckline/,/45–50mm/],
+  [{category:'OUTER',subcategory:'리버시블 무스탕'},'SLEEVE',/collar thickness/,/45–50mm/],
+ ];
+ for(const [fields,group,feature,angle] of cases){
+  const item={...analysis,...fields,styling_recommendations:['숏 팬츠와 브이넥 니트']};
+  const poses=new Set<string>();
+  let recent:ReturnType<typeof planShots>=[];
+  for(let i=0;i<4;i++){
+   const plans=planShots(item,optionsSchema.parse({}),{seed:'item-'+i,recent});
+   const p=plans[1];
+   assert.ok(p.variation_id?.startsWith('LIFESTYLE_1_'+group+':'));
+   poses.add(p.pose);
+   assert.match(p.camera_angle,angle);
+   assert.match(p.framing,feature);
+   assert.match(prompt({profile:'same adult',prompt:'identity'},item,p,[]),feature);
+   assert.match(reviewInstruction(p),feature);
+   if(item.category==='BOTTOM'){
+    assert.match(p.framing,/registered model’s natural waist-to-hip/);
+    assert.doesNotMatch(plans.map(s=>s.pose).join(' '),/발목.{0,10}교차/);
+   }
+   if(p.pose.includes('문손잡이')||p.pose.includes('유리문'))assert.match(p.scene,/유리문/);
+   recent=[...plans,...recent];
+  }
+  assert.equal(poses.size,4);
+ }
+});
+test('skirts and uncertain items do not inherit trouser legs or a different garment from styling',()=>{
+ for(const subcategory of ['모직 미니 스커트','밴딩 치마','확인 불가']){
+  const item={...analysis,category:'BOTTOM' as const,subcategory,fit:'와이드',design_details:['골반 패드 확인 불가'],styling_recommendations:['반바지'],garment_length:'허벅지'};
+  const p=planShots(item,optionsSchema.parse({}))[1];
+  assert.ok(p.variation_id?.startsWith('LIFESTYLE_1_BOTTOM:'));
+  assert.doesNotMatch(p.framing,/leg openings|each leg separately|padded garment/);
+ }
+});
