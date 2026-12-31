@@ -4,6 +4,7 @@ import {all,one,run,transaction} from './db';
 import {checkpointResult,finishResult,hasCheckpoint} from './generation-result';
 import {analyze,edit,vision,reviewSchema} from './openai';
 import {references,planShots,prompt,reviewInstruction} from './planner';
+import {locationBrief,seoulScenes} from './scene-variety';
 import {optionsSchema} from './schema';
 import type {Asset,Analysis,Options,Plan} from './schema';
 type Job={id:string;product_id:string;model_id:string;options:string;status:string;snapshot:string};
@@ -30,7 +31,13 @@ async function prepare(job:Job){try{
  const snap=JSON.parse(job.snapshot) as {assets:Asset[]};
  if(!run("UPDATE jobs SET status='analyzing',error=NULL WHERE id=? AND status='queued'",job.id).changes)return;
  const product=one<{analysis:string|null}>('SELECT analysis FROM products WHERE id=?',job.product_id)!;
- const analysis=product.analysis?JSON.parse(product.analysis):await withJobControl(job.id,c=>analyze(snap.assets.filter(a=>['cutout','mannequin','detail'].includes(a.role)),c));
+ const recent=all<{plan:string}>("SELECT shots.plan FROM shots JOIN jobs ON jobs.id=shots.job_id WHERE jobs.model_id=? AND jobs.id<>? ORDER BY jobs.created_at DESC,jobs.rowid DESC,shots.rowid ASC LIMIT 220",job.model_id,job.id).flatMap(row=>{try{const p=JSON.parse(row.plan);return p&&typeof p==='object'?[p as Plan]:[];}catch{return [];}});
+ const options=optionsSchema.parse(JSON.parse(job.options));
+ const scenes=seoulScenes(job.id,options.notes,recent);
+ const result=product.analysis?undefined:await withJobControl(job.id,c=>analyze(
+  snap.assets.filter(a=>['cutout','mannequin','detail'].includes(a.role)),c,locationBrief(scenes,options,recent)
+ ));
+ const analysis:Analysis=result?result.garment:JSON.parse(product.analysis!);
  const planning=transaction(()=>{
   if(!run("UPDATE jobs SET status='planning' WHERE id=? AND status='analyzing'",job.id).changes)return false;
   run('UPDATE products SET analysis=? WHERE id=?',JSON.stringify(analysis),job.product_id);
@@ -38,9 +45,7 @@ async function prepare(job:Job){try{
  });
  if(!planning)return;
 
- const recent=all<{plan:string}>("SELECT shots.plan FROM shots JOIN jobs ON jobs.id=shots.job_id WHERE jobs.model_id=? AND jobs.id<>? ORDER BY jobs.created_at DESC,jobs.rowid DESC,shots.rowid ASC LIMIT 220",job.model_id,job.id).flatMap(row=>{try{const p=JSON.parse(row.plan);return p&&typeof p==='object'?[p as Plan]:[];}catch{return [];}});
- const options=optionsSchema.parse(JSON.parse(job.options));
- const plans=planShots(analysis,options,{seed:job.id,recent});
+ const plans=planShots(analysis,options,{seed:job.id,recent,scenes,ideas:result?.locations});
  transaction(()=>{
   if(!one("SELECT 1 FROM jobs WHERE id=? AND status='planning'",job.id))return;
   for(const plan of plans)run('INSERT INTO shots(id,job_id,plan) VALUES(?,?,?)',plan.shot_id,job.id,JSON.stringify(plan));

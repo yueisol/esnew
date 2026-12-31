@@ -36,7 +36,12 @@ export function locationDirection(plan:Plan){
   :plan.lifestyle_product
   ? 'For a shop setting, use the specified interior and keep clear space behind the garment. Show furnishings or merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights. Glass should show a single plausible reflection, never a second model.'
   : 'For a street setting, balance a quiet facade behind the garment with a deeper view down the sidewalk on one side. Keep distant passersby irregularly spaced, with natural motion, curb wear and modest reflections.';
- return `LOCATION REALISM: Photograph one believable everyday Seoul location matching the specified scene. A specific user location takes priority over the default neighborhood. ${setting} Keep one horizon, consistent scale and perspective, grounded feet when visible, contact shadows and the same light direction and color spill on clothing and surroundings. Keep the main silhouette clear. Respect the contact point of each hand with any specified fixture and keep background edges from intersecting the outline of the head. Let incidental signage be small, oblique or naturally occluded; use plausible Korean lettering only where legible. Avoid prominent brands, gibberish, repeated people, cloned props, immaculate CGI sets, tourist montages and pasted-in backgrounds. Fill the frame edge to edge.`;
+ const creative=type!=='LIFESTYLE'?'':plan.location_idea
+  ? 'Develop the suggested location as one coherent place, adapting fixtures to the action.'
+  : plan.lifestyle_product
+  ? 'Invent a fresh, locally plausible business of any trade. Design its distinctive layout, working equipment and evidence of daily use to suit the action and neighborhood.'
+  : 'Invent a new block in this neighborhood, choosing its local trades, building ages, shopfronts and everyday street activity freely.';
+ return `LOCATION REALISM: Photograph one believable everyday Seoul location matching the specified scene. A specific user location takes priority over all default scene suggestions. ${creative} ${setting} Keep one horizon, consistent scale and perspective, grounded feet when visible, contact shadows and the same light direction and color spill on clothing and surroundings. Keep the main silhouette clear. Respect the contact point of each hand with any specified fixture and keep background edges from intersecting the outline of the head. Let incidental signage be small, oblique or naturally occluded; use plausible Korean lettering only where legible. Avoid prominent brands, gibberish, repeated people, cloned props, immaculate CGI sets, tourist montages and pasted-in backgrounds. Fill the frame edge to edge.`;
 }
 
 export function reviewLocation(type:string){

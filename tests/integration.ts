@@ -35,6 +35,11 @@ try{
  let advanced=false;for(let i=0;i<75;i++){const pending=await json('jobs/'+jobs[0].id);if(pending.shots.filter((s:{image_id:string|null})=>s.image_id).length>=3){assert.equal(pending.shots.filter((s:{status:string})=>s.status==='done').length,0);advanced=true;break;}await new Promise(r=>setTimeout(r,200));}assert.ok(advanced,'Generation must progress past the first pair while review is still delayed');
  let job=await complete(jobs[0].id);assert.equal(job.shots.length,11);assert.equal(JSON.parse(job.options).count,11);assert.ok(job.shots.every((s:{status:string})=>s.status==='done'));
  assert.equal((await req('assets/'+job.shots[0].image_id,'DELETE')).status,409,'Generated results stay protected');
+ const originalShop=JSON.parse(job.shots[1].plan);
+ assert.equal(JSON.parse(job.analysis).subcategory,'니트');
+ assert.doesNotMatch(job.analysis,/활판 인쇄 매장|frontStreet/);
+ assert.match(originalShop.scene,/활판 인쇄 매장/);
+ assert.ok(job.shots.slice(3).every((s:{plan:string})=>!JSON.parse(s.plan).location_idea));
  const oldIds=job.shots.map((s:{image_id:string})=>s.image_id);await json(`shots/${job.shots[0].id}/retry`,'POST',{feedback:'손 수정'});job=await complete(job.id);assert.notEqual(job.shots[0].image_id,oldIds[0]);assert.deepEqual(job.shots.slice(1).map((s:{image_id:string})=>s.image_id),oldIds.slice(1));
  await json(`shots/${job.shots[0].id}/approve`,'POST',{});assert.equal((await json('jobs/'+job.id)).shots[0].approved,1);
  const zip=await req('jobs/'+job.id+'/zip');assert.equal(Object.keys((await JSZip.loadAsync(await zip.arrayBuffer())).files).length,11);
@@ -46,6 +51,9 @@ try{
  assert.equal((await json('jobs/'+job.id+'/retry-failed','POST',{})).retried,0);
  job=await complete(job.id);assert.deepEqual(job.shots.slice(1).map((s:{image_id:string})=>s.image_id),unchanged);batchStore.close();
  const extended=await json('jobs','POST',{...input,idempotency:crypto.randomUUID(),options:{count:11,ratio:'1:1'}});const extendedJob=await complete(extended.id);assert.equal(extendedJob.shots.length,11);
+ const cachedShop=JSON.parse(extendedJob.shots[1].plan);
+ assert.notEqual(cachedShop.scene,originalShop.scene);
+ assert.doesNotMatch(cachedShop.scene,/활판 인쇄 매장/);
  const snapshotStore=new DatabaseSync(path.join(dir,'studio.sqlite'));
  const savedRefs=(id:string)=>JSON.parse((snapshotStore.prepare('SELECT snapshot FROM jobs WHERE id=?').get(id) as {snapshot:string}).snapshot).assets.map((a:{id:string})=>a.id);
  assert.ok(modelRefs.every(a=>savedRefs(job.id).includes(a.id)),'Original job keeps its original reference snapshot');

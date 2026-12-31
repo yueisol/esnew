@@ -1,9 +1,9 @@
 import {fitDirection,productCamera,detailTargets} from './garment-direction';
 import {locationDirection,reviewLocation,focusDirection,photographicDirection,photographicLighting} from './photographic-direction';
 import {varyShot} from './shot-variety';
-import {seoulScenes} from './scene-variety';
+import {seoulScenes,applyLocationIdeas} from './scene-variety';
 import {randomUUID} from 'node:crypto';
-import type {Analysis,Options,Plan,Asset} from './schema';
+import type {Analysis,Options,Plan,Asset,LocationIdeas} from './schema';
 export function references(assets:Asset[],max=16){
  const priority=['face','reference','body','cutout','mannequin','detail'];
  const ordered:Asset[]=[];
@@ -81,9 +81,10 @@ function composition(type: string, i: number, a: Analysis): Composition {
  };
 }
 
-export function planShots(a: Analysis, o: Options, context: {seed?:string;recent?:Plan[]} = {}): Plan[] {
+export function planShots(a: Analysis, o: Options, context: {seed?:string;recent?:Plan[];scenes?:ReturnType<typeof seoulScenes>;ideas?:LocationIdeas} = {}): Plan[] {
  const seed=context.seed||randomUUID();
- const scenes=seoulScenes(seed,o.notes,context.recent||[]);
+ const scenes=context.scenes??seoulScenes(seed,o.notes,context.recent||[]);
+ const lifestyle=applyLocationIdeas(scenes,context.ideas,context.recent||[]);
  // New plans always include the three fixed studio roles, including queued legacy requests.
  const types = [...Array(3).fill('LIFESTYLE'), ...Array(3).fill('MIRROR'), ...Array(3).fill('STUDIO'), ...Array(2).fill('DETAIL')];
  const counts: Record<string, number> = {};
@@ -92,7 +93,7 @@ export function planShots(a: Analysis, o: Options, context: {seed?:string;recent
   counts[type] = i + 1;
   return varyShot({
    shot_id: randomUUID(), shot_type: type,
-   ...(type==='LIFESTYLE'?scenes.lifestyle[i]:type==='MIRROR'?scenes.mirror[i]:
+   ...(type==='LIFESTYLE'?lifestyle[i]:type==='MIRROR'?scenes.mirror[i]:
     {scene:type==='STUDIO'?['화이트 스튜디오','라이트그레이 스튜디오','연한 베이지 스튜디오'][i]:'중립적인 자연광 스튜디오'}),
    ...composition(type, i, a),
    expression: type === 'STUDIO' && i === 0 ? '카메라 렌즈를 정면으로 응시하는 시크하고 담담한 표정, 입술은 편안하게 닫고 웃지 않기' : type === 'DETAIL' || (type === 'LIFESTYLE' && i === 2) || (type === 'STUDIO' && i === 1) ? '얼굴 노출 불필요, 지정된 상품 촬영 방향 우선' : ['차분하고 자연스러운 표정', '은은한 미소', '편안하고 시크한 표정'][i % 3],

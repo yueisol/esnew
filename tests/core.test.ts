@@ -355,3 +355,22 @@ test('fresh shoots vary location, distance and placement independently of garmen
   assert.ok(middle.some(p=>p.pose===middle[0].pose&&p.location_id!==middle[0].location_id));
  }
 });
+
+test('free-form locations are specific to one shoot, with open design for cached or repeated ideas',()=>{
+ const options=optionsSchema.parse({notes:'문래동에서 촬영'});
+ const ideas={frontStreet:'제본소 맞은편의 낡은 벽보',interior:'유리 공예 주문 매장과 색유리 견본',rearStreet:'고가 너머 창고를 개조한 소극장'};
+ const first=planShots(analysis,options,{seed:'first',ideas});
+ const second=planShots(analysis,options,{seed:'again',recent:first,ideas});
+ const cached=planShots(analysis,options,{seed:'cached',recent:first});
+ const model={profile:'model',prompt:'same'};
+ for(const [i,idea] of Object.values(ideas).entries()){
+  assert.ok(first[i].scene.startsWith('문래동')&&first[i].scene.includes(idea));
+  assert.ok(prompt(model,analysis,first[i],[]).includes(idea));
+  assert.ok(reviewInstruction(first[i]).includes(idea));
+  for(const p of [second[i],cached[i]]){
+   assert.ok(!p.scene.includes(idea));
+   assert.match(prompt(model,analysis,p,[]),i===1?/business of any trade/:/Invent a new block/);
+  }
+ }
+ assert.ok(first.slice(3).every(p=>!p.location_idea));
+});
