@@ -34,7 +34,7 @@ test('every category and count includes wide rear view, true profile, full-body 
  }
 });
 test('detail focus respects garment category and explicit hairstyle survives composition changes',()=>{
- const top=planShots(analysis,optionsSchema.parse({hair:'웨이브'}));
+ const top=planShots({...analysis,subcategory:'기본 티셔츠'},optionsSchema.parse({hair:'웨이브'}));
  assert.ok(top.every(p=>p.hairstyle==='웨이브'));
  const detail=top.filter(p=>p.shot_type==='DETAIL');
  assert.match(detail[0].framing,/neckline, shoulder seam/);
@@ -146,7 +146,16 @@ test('Seoul street, shop and mirror prompts stay local to the selected scene',()
    const text=prompt({profile:'model',prompt:'same'},analysis,p,[]);
    assert.equal(text.includes('LOCATION REALISM'),i<6);
    assert.equal(reviewInstruction(p).includes('cloned bystanders'),i<6);
-   if(i<3)assert.match(text,/storefront depth/);
+   if(i===0||i===2){
+    assert.match(text,/quiet facade/);
+    assert.doesNotMatch(text,/For a shop setting|4–6 metres/);
+    assert.match(text,/Adjust the working distance/);
+   }
+   if(i===1){
+    assert.match(text,/merchandise at varied depths/);
+    assert.doesNotMatch(text,/For a street setting/);
+    assert.match(reviewInstruction(p),/hands do not float/);
+   }
    if(i>=3&&i<6)assert.match(text,/continuous floor lines/);
   }
  }
@@ -231,5 +240,26 @@ test('skirts and uncertain items do not inherit trouser legs or a different garm
   const p=planShots(item,optionsSchema.parse({}))[1];
   assert.ok(p.variation_id?.startsWith('LIFESTYLE_1_BOTTOM:'));
   assert.doesNotMatch(p.framing,/leg openings|each leg separately|padded garment/);
+ }
+});
+
+test('the two detail cuts target distinct features of each item in all supported ratios',()=>{
+ const subjects:[Partial<typeof analysis>,RegExp,RegExp][]=[
+  [{subcategory:'코튼 맨투맨'},/sleeve volume/,/cuff edge/],
+  [{subcategory:'헤어리 라운드 니트'},/round neckline/,/yarn texture/],
+  [{subcategory:'리버시블 무스탕',category:'OUTER'},/collar edge/,/same side facing out/],
+  [{subcategory:'니트',neckline:'딥 브이넥'},/V point/,/sleeve or hem finish/],
+ ];
+ for(const [item,first,second] of subjects){
+  for(const ratio of ['9:16','3:4','4:5','1:1']){
+   const plans=planShots({...analysis,...item},optionsSchema.parse({ratio}),{seed:ratio});
+   assert.match(plans[9].framing,first);
+   assert.match(plans[10].framing,second);
+   assert.match(reviewInstruction(plans[9]),first);
+   assert.match(reviewInstruction(plans[10]),second);
+   assert.match(plans[0].framing,/40–45mm/);
+   assert.match(plans[2].framing,/35–40mm/);
+   assert.match(plans[1].camera_angle,/45–50mm/);
+  }
  }
 });

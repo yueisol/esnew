@@ -1,3 +1,4 @@
+import type {Plan} from './schema';
 export function photographicLighting(type:string){
  if(type==='STUDIO')return 'A large daylight-balanced softbox with gentle fill, real contact shadows and natural light falloff. Neutral white balance, accurate garment color, controlled highlights; not flat shadowless CGI lighting.';
  if(type==='DETAIL')return 'Soft directional window or diffused studio light grazing the real weave and seams. Enough depth of field for the product detail; true fiber relief without invented texture or sharpening halos.';
@@ -24,15 +25,21 @@ export function photographicDirection(type:string){
  return `${capture} ${camera} ${focusDirection(type)} Follow the mandatory shot angle and crop. Let the model hold a relaxed, believable weight distribution and subtle expression, without changing facial features or body proportions. Keep natural skin microtexture and soft tonal variation at a realistic viewing scale; no porcelain/wax skin, airbrushing, plastic shine, enlarged pores, invented freckles/moles or changed skin tone. Preserve real individual hair strands and the source garment's weave, stitching and folds. No CGI gloss, HDR tone mapping, oversaturation, sharpening halos, uniformly razor-sharp edges, artificial skin glow or synthetic background blur. Use minimal photographic retouching, faithful product color and a very faint fine luminance sensor texture. Never use coarse film grain, chroma speckles, scratches, haze, heavy vintage grading, an out-of-focus product or fake fabric texture. A subtle grain finish is added by the server, so do not bake pronounced grain into the image. ${photographicLighting(type)}`;
 }
 
-export function locationDirection(type:string){
+export function locationDirection(plan:Plan){
+ const type=plan.shot_type;
+ const street=plan.variation_id?.startsWith('LIFESTYLE_0:')||plan.variation_id?.startsWith('LIFESTYLE_2:');
  if(type!=='LIFESTYLE'&&type!=='MIRROR')return '';
  const setting=type==='MIRROR'
   ? 'Photograph a real fitting area in use. Reflect only what the mirror can see behind the subject, with correct occlusion, reversed details, a single phone and continuous floor lines. Keep other customers out of the fitting area.'
-  : 'On the street, show a few distant, irregularly spaced passersby in natural motion, storefront depth, curb wear and modest reflections. Inside a shop, use plausible customer circulation, useful merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights.';
- return `LOCATION REALISM: Photograph one believable everyday Seoul location matching the specified scene. A specific user location takes priority over the default neighborhood. ${setting} Keep one horizon, consistent scale and perspective, grounded feet when visible, contact shadows and the same light direction and color spill on clothing and surroundings. Keep the main silhouette clear. Let incidental signage be small, oblique or naturally occluded; use plausible Korean lettering only where legible. Avoid prominent brands, gibberish, repeated people, cloned props, immaculate CGI sets, tourist montages and pasted-in backgrounds. Fill the frame edge to edge.`;
+  :!plan.lifestyle_product&&!street
+  ? 'Use depth, ambient light and natural wear appropriate to the saved location.'
+  :plan.lifestyle_product
+  ? 'For a shop setting, place the figure beside an entrance or aisle with clear space behind the garment. Show merchandise at varied depths, subtle wear at touch points and daylight mixing softly with practical lights. Glass should show a single plausible reflection, never a second model.'
+  : 'For a street setting, balance a quiet facade behind the garment with a deeper view down the sidewalk on one side. Keep distant passersby irregularly spaced, with natural motion, curb wear and modest reflections.';
+ return `LOCATION REALISM: Photograph one believable everyday Seoul location matching the specified scene. A specific user location takes priority over the default neighborhood. ${setting} Keep one horizon, consistent scale and perspective, grounded feet when visible, contact shadows and the same light direction and color spill on clothing and surroundings. Keep the main silhouette clear. Respect the contact point of each hand with any specified fixture and keep background edges from intersecting the outline of the head. Let incidental signage be small, oblique or naturally occluded; use plausible Korean lettering only where legible. Avoid prominent brands, gibberish, repeated people, cloned props, immaculate CGI sets, tourist montages and pasted-in backgrounds. Fill the frame edge to edge.`;
 }
 
 export function reviewLocation(type:string){
  if(type!=='LIFESTYLE'&&type!=='MIRROR')return '';
- return 'Check the planned location for credible local architecture, shop layout, scale, shadows and reflections. Flag cloned bystanders, prominent garbled signage or a pasted-in subject. Do not require readable text or proof of a real business address.';
+ return 'Check the planned location for credible local architecture, shop layout, scale, shadows and reflections. Check that the planned gesture has physical support and hands do not float beside handles, shelves or railings. Flag cloned bystanders, prominent garbled signage or a pasted-in subject. Do not require readable text or proof of a real business address.';
 }

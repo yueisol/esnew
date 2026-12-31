@@ -20,7 +20,7 @@ export function garmentKind(a:Analysis){
    return 'knit';
   }
  }
- if(a.category==='OUTER'&&/무스탕|시어링|양털|shearling/i.test(item))return 'shearling';
+ if(a.category==='OUTER'&&/무스탕|시어링|shearling/i.test(item+' '+a.material))return 'shearling';
  return 'other';
 }
 
@@ -47,6 +47,16 @@ export function fitDirection(a:Analysis){
   ? 'Preserve the registered model’s natural waist-to-hip transition, thigh proportions and leg length. Let the real waistband position and garment construction define the silhouette. No pinched waist, widened pelvis, arched back or elongated legs.'
   : '';
  return [fit,waist,padding,lower].filter(Boolean).join(' ');
+}
+
+// Select two distinct, visible regions without inferring hidden features.
+export function detailTargets(a:Analysis):[string,string]|undefined{
+ switch(garmentKind(a)){
+  case 'sweatshirt':return ['shoulder construction and sleeve volume where the arm meets the body','cuff edge, or the actual hem finish and fabric folds'];
+  case 'round':return ['curved round neckline and the join to the shoulder knit','yarn texture and the visible cuff or hem edge'];
+  case 'vneck':return ['the V point and neckline edge in the knit','yarn texture and a visible sleeve or hem finish'];
+  case 'shearling':return ['collar edge and the visible transition between materials','the outer face of the hem or cuff with its actual seam finish. Keep the same side facing out'];
+ }
 }
 
 export function productCamera(a:Analysis){
